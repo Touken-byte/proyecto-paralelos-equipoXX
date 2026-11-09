@@ -4,8 +4,9 @@ El fuego lo calcula el motor C++ (fire_seq) dentro del contenedor 'master'.
 Este programa solo dibuja y envia las acciones del bombero.
 Uso (desde la raiz del repo): python3 juego/guardianes.py
 Controles: clic izq = cortafuegos | clic der = mochila de agua | Enter = avanzar ronda
-           Retroceso = deshacer ultima accion | R = reiniciar | Esc = salir"""
-import os, random, re, shutil, struct, subprocess
+           Retroceso = deshacer ultima accion | V = mapa de riesgo (Vigia)
+           R = reiniciar | Esc = salir"""
+import math, os, random, re, shutil, struct, subprocess
 from time import perf_counter
 import pygame
 
@@ -18,6 +19,10 @@ MAPA_JUEGO = "output/juego_mapa.bin"
 PANEL_W = 200                                # panel lateral derecho
 VIGIA_PROCS, VIGIA_SIMS, VIGIA_PASOS, VIGIA_HILOS = 3, 32, 100, 2
 SALIDA_VIGIA = "output/vigia/juego.pgm"
+PESOS = (0.50, 0.40, 0.10)                   # bosque, animales, rondas
+RONDAS_SIN_PENALIZAR, PENAL_RONDA = 5, 8     # puntos que se pierden por ronda extra
+UMBRALES_ESTRELLAS = (40, 65, 85)            # 1, 2 y 3 estrellas
+MAX_RONDAS = max(1, int(os.environ.get("MAX_RONDAS", "20")))   # tope de rondas por partida
 ACCIONES = "output/juego_acciones.txt"
 COLORES = {0: (222, 200, 150), 2: (255, 87, 34), 3: (55, 55, 55), 4: (121, 85, 72), 5: (33, 150, 243)}
 
@@ -338,6 +343,50 @@ def calcular_vigia(n):
     return sup, info
 
 
+def puntuar(veg_pct, salvos, total, ronda):
+    """Devuelve (puntos 0-100, estrellas 1-3, puntos por rondas)."""
+    p_rondas = max(0, 100 - PENAL_RONDA * max(0, ronda - RONDAS_SIN_PENALIZAR))
+    p_animales = 100 * salvos // max(1, total)
+    puntos = int(round(PESOS[0] * veg_pct + PESOS[1] * p_animales + PESOS[2] * p_rondas))
+    estrellas = 3 if puntos >= UMBRALES_ESTRELLAS[2] else 2 if puntos >= UMBRALES_ESTRELLAS[1] else 1
+    return puntos, estrellas, p_rondas
+
+def dibujar_estrella(pantalla, cx, cy, r, llena):
+    pts = []
+    for k in range(10):
+        ang = -math.pi / 2 + k * math.pi / 5
+        rr = r if k % 2 == 0 else r * 0.45
+        pts.append((cx + rr * math.cos(ang), cy + rr * math.sin(ang)))
+    if llena:
+        pygame.draw.polygon(pantalla, (255, 200, 40), pts)
+    pygame.draw.polygon(pantalla, (255, 230, 150) if llena else (110, 110, 110), pts, 2)
+
+def pantalla_fin(pantalla, fuente, ancho_mapa, alto_mapa, veg_pct, salvos, total, ronda,
+                 titulo="Incendio controlado"):
+    puntos, estrellas, _ = puntuar(veg_pct, salvos, total, ronda)
+    velo = pygame.Surface((ancho_mapa, alto_mapa), pygame.SRCALPHA)
+    velo.fill((0, 0, 0, 150))
+    pantalla.blit(velo, (0, 0))
+    w, h = 420, 330
+    x0, y0 = (ancho_mapa - w) // 2, (alto_mapa - h) // 2
+    pygame.draw.rect(pantalla, (30, 34, 40), (x0, y0, w, h), border_radius=12)
+    pygame.draw.rect(pantalla, (255, 171, 64), (x0, y0, w, h), 3, border_radius=12)
+    grande = pygame.font.Font(None, 44)
+    t = grande.render(titulo, True, (255, 171, 64))
+    pantalla.blit(t, (x0 + (w - t.get_width()) // 2, y0 + 16))
+    for k in range(3):
+        dibujar_estrella(pantalla, x0 + w // 2 + (k - 1) * 70, y0 + 85, 28, k < estrellas)
+    filas = [f"Bosque conservado: {veg_pct}%",
+             f"Animales a salvo: {salvos}/{total}",
+             f"Rondas usadas: {ronda}",
+             f"Puntuación: {puntos}/100"]
+    for k, texto in enumerate(filas):
+        col = (255, 255, 255) if k == 3 else (220, 220, 220)
+        pantalla.blit(fuente.render(texto, True, col), (x0 + 40, y0 + 140 + 30 * k))
+    pie = fuente.render("C: seguir | R: jugar de nuevo | Esc: salir", True, (170, 170, 170))
+    pantalla.blit(pie, (x0 + (w - pie.get_width()) // 2, y0 + h - 34))
+
+
 def main():
     global CELDA
     os.makedirs("output", exist_ok=True)
@@ -374,6 +423,7 @@ def main():
         est["vx"], est["vy"] = 4 + 5, n - 14 + 5
         est["animales"] = crear_animales(n, estado, est["refugio"])
         est["carga"] = None
+        est["fin_activo"] = False; est["fin_visto"] = False
         est["riesgo"] = None; est["ver_riesgo"] = False; est["info_vigia"] = []
         redibujar()
 
@@ -411,6 +461,9 @@ def main():
             elif e.type == pygame.KEYDOWN:
                 if e.key == pygame.K_ESCAPE:
                     corriendo = False
+                elif est.get("fin_activo") and e.key not in (pygame.K_r, pygame.K_m):
+                    if e.key == pygame.K_c:
+                        est["fin_activo"] = False
                 elif e.key == pygame.K_e:
                     if est["carga"] is None:
                         for a in est["animales"]:
@@ -442,6 +495,8 @@ def main():
                     sonidos["musica"].set_volume(0.0 if sonidos["musica"].get_volume() > 0 else 0.35)
                 elif e.key == pygame.K_BACKSPACE and est["pend"]:
                     est["pend"].pop()
+                elif e.key == pygame.K_RETURN and est["ronda"] >= MAX_RONDAS:
+                    est["msg"] = "Se acabaron las rondas (R = reiniciar)"
                 elif e.key == pygame.K_RETURN:
                     pantalla.blit(fuente.render("Simulando ronda...", True, (255, 255, 255)), (10, n * CELDA + 18))
                     pygame.display.flip()
@@ -537,7 +592,7 @@ def main():
             col = (255, 255, 255) if tipo == "CORTAFUEGO" else (0, 255, 255)
             pygame.draw.rect(pantalla, col, (x * CELDA, y * CELDA, CELDA, CELDA), 2)
         quemando, veg = est["estado"].count(2), est["estado"].count(1)
-        linea1 = (f"Ronda {est['ronda']}  Paso {est['paso']}  En llamas {quemando}  "
+        linea1 = (f"Ronda {est['ronda']}/{MAX_RONDAS}  Paso {est['paso']}  En llamas {quemando}  "
                   f"Bosque {veg * 100 // est['veg0']}%  Agua {sum(1 for t, _, _ in est['pend'] if t == 'APAGAR')}/{LIMITES['APAGAR']}  "
                   f"Cortafuego {sum(1 for t, _, _ in est['pend'] if t == 'CORTAFUEGO')}/{LIMITES['CORTAFUEGO']}")
         if est["msg"]:
@@ -563,8 +618,18 @@ def main():
                 pygame.draw.line(pantalla, color_riesgo(bx * 255 // (PANEL_W - 21)),
                                  (px + bx, 200), (px + bx, 214))
             pantalla.blit(fuente.render("0%", True, (200, 200, 200)), (px, 220))
-            pantalla.blit(fuente.render("100%", True, (200, 200, 200)), (px + PANEL_W - 55, 220))
+            pantalla.blit(fuente.render("100%", True, (200, 200, 200)), (px + PANEL_W - 75, 220))
             pantalla.blit(fuente.render("Riesgo de quema", True, (200, 200, 200)), (px, 244))
+        pantalla.blit(fuente.render("Por ronda:", True, (255, 255, 255)), (px, 300))
+        pantalla.blit(fuente.render(f"Agua: {LIMITES['APAGAR']}", True, (200, 200, 200)), (px, 324))
+        pantalla.blit(fuente.render(f"Cortafuego: {LIMITES['CORTAFUEGO']}", True, (200, 200, 200)), (px, 348))
+        pantalla.blit(fuente.render(f"Rondas: {est['ronda']}/{MAX_RONDAS}", True, (200, 200, 200)), (px, 380))
+        if (quemando == 0 or est["ronda"] >= MAX_RONDAS) and est["ronda"] > 0 and not est["fin_visto"]:
+            est["fin_activo"] = True; est["fin_visto"] = True
+        if est["fin_activo"]:
+            pantalla_fin(pantalla, fuente, n * CELDA, n * CELDA,
+                         veg * 100 // est["veg0"], salvos, len(est["animales"]), est["ronda"],
+                         titulo="Incendio controlado" if quemando == 0 else "Tiempo agotado")
         pygame.display.flip()
         reloj.tick(30)
     pygame.quit()
