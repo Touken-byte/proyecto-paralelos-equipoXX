@@ -3551,6 +3551,17 @@ def dibujar_botones_fin(pantalla, est, fnt, caja):
         res.append((r, a))
     return res
 
+def detener_ambiente(ms=300):
+    """Apaga el fuego ambiente al salir de la partida (el bucle del juego ya no corre para hacerlo)."""
+    try:
+        s = AJ.get("snd", {}).get("fuego")
+        if s:
+            s.fadeout(ms)
+    except Exception:
+        pass
+    AJ["fuego_on"] = False
+
+
 def menu_pausa(pantalla):
     # Menu con salida (Esc en partida). Devuelve None (continuar), "menu" o "salir".
     w, h = pantalla.get_size()
@@ -5599,6 +5610,7 @@ def main():
     def ir_al_menu():
         # Vuelve al menu principal sin cerrar el juego; si se elige jugar, empieza la partida nueva.
         nonlocal corriendo
+        detener_ambiente()
         pygame.display.set_caption("Guardianes del Chaco")
         if menu_principal(pantalla, fuente):
             cortina(pantalla)
