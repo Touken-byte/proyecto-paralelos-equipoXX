@@ -621,8 +621,33 @@ def fondo_marca(w, h):
     return s
 
 
+ESTACIONES = {
+    1: dict(nombre="Verano", meses="Diciembre a febrero",
+            cielo=[(246, 213, 138), (242, 195, 107), (233, 166, 74), (217, 138, 58)],
+            sol=(255, 241, 184), colina=(47, 107, 58)),
+    2: dict(nombre="Otoño", meses="Marzo a mayo",
+            cielo=[(222, 196, 150), (204, 160, 104), (176, 118, 70), (138, 86, 52)],
+            sol=(240, 214, 170), colina=(110, 92, 48)),
+    3: dict(nombre="Invierno", meses="Junio a agosto",
+            cielo=[(204, 218, 230), (176, 196, 214), (148, 172, 194), (118, 142, 166)],
+            sol=(236, 242, 248), colina=(84, 110, 100)),
+    4: dict(nombre="Primavera", meses="Septiembre a noviembre",
+            cielo=[(244, 220, 232), (232, 200, 220), (206, 214, 164), (176, 204, 134)],
+            sol=(255, 250, 230), colina=(84, 140, 70)),
+}
+
+
+def dibujar_candado(pantalla, cx, cy, esc=1.0, col=(255, 200, 90), fondo=(38, 56, 45)):
+    """Candado pixel: arco cuadrado arriba y cuerpo con ojo de cerradura."""
+    r, a = int(7 * esc), int(15 * esc)
+    pygame.draw.lines(pantalla, col, False, [(cx - r, cy), (cx - r, cy - a), (cx + r, cy - a), (cx + r, cy)], max(2, int(3 * esc)))
+    pygame.draw.rect(pantalla, col, (cx - int(13 * esc), cy, int(26 * esc), int(20 * esc)))
+    pygame.draw.rect(pantalla, fondo, (cx - max(1, int(2 * esc)), cy + int(6 * esc), max(2, int(4 * esc)), int(8 * esc)))
+
+
 def seleccionar_nivel(pantalla, fuente):
-    """Devuelve el indice del nivel elegido, None si vuelve, 'salir' si cierra."""
+    """Devuelve el indice del nivel elegido, None si vuelve, 'salir' si cierra.
+    Los niveles se agrupan por estacion (zona): solo cambia la presentacion, no el bloqueo."""
     w, h = pantalla.get_size()
     f_tit = pygame.font.Font(None, 48)
     f_nom = pygame.font.Font(None, 26)
@@ -637,11 +662,18 @@ def seleccionar_nivel(pantalla, fuente):
         _MAPAS_LISTOS["ok"] = True
     mg = 16
     zonas = sorted(set(nv["zona"] for nv in NIVELES))
-    tw = (w - 2 * mg - 8 * (len(zonas) - 1)) // len(zonas)
-    tab_rects = {z: pygame.Rect(mg + j * (tw + 8), 78, tw, 34) for j, z in enumerate(zonas)}
+    flecha_izq = pygame.Rect(mg + 10, 30, 44, 44)
+    flecha_der = pygame.Rect(w - mg - 54, 30, 44, 44)
     sel = NIVEL_SEL["i"]
     aviso = ""
+    temblor = {}
     reloj = pygame.time.Clock()
+
+    def cambiar_zona(paso):
+        nonlocal sel
+        z = zonas[(zonas.index(NIVELES[sel]["zona"]) + paso) % len(zonas)]
+        sel = next(i for i, nv in enumerate(NIVELES) if nv["zona"] == z)
+
     while True:
         zona = NIVELES[sel]["zona"]
         idxs = [i for i, nv in enumerate(NIVELES) if nv["zona"] == zona]
@@ -650,7 +682,7 @@ def seleccionar_nivel(pantalla, fuente):
         x0 = (w - (k * cw + (k - 1) * mg)) // 2
         lado = min(cw - 20, 170)
         ch = lado + 86
-        y0 = 126
+        y0 = 140
         rects = {i: pygame.Rect(x0 + j * (cw + mg), y0, cw, ch) for j, i in enumerate(idxs)}
         for e in pygame.event.get():
             if e.type == pygame.QUIT:
@@ -666,12 +698,11 @@ def seleccionar_nivel(pantalla, fuente):
                     sel = idxs[(idxs.index(sel) + 1) % k]; sonar("ui_mover")
                 elif e.key in (pygame.K_UP, pygame.K_DOWN, pygame.K_TAB):
                     sonar("ui_mover")
-                    paso = -1 if e.key == pygame.K_UP else 1
-                    z = zonas[(zonas.index(zona) + paso) % len(zonas)]
-                    sel = next(i for i, nv in enumerate(NIVELES) if nv["zona"] == z)
+                    cambiar_zona(-1 if e.key == pygame.K_UP else 1)
                 elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                     if nivel_bloqueado(sel):
-                        aviso = "Nivel bloqueado: completa antes la zona anterior."
+                        aviso = "Nivel bloqueado: completa antes la estación anterior."
+                        temblor[sel] = pygame.time.get_ticks()
                         sonar("ui_volver")
                     else:
                         sonar("ui_jugar")
@@ -683,27 +714,54 @@ def seleccionar_nivel(pantalla, fuente):
                             sonar("ui_mover")
                         sel = i
             elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
-                for z, r in tab_rects.items():
-                    if r.collidepoint(e.pos):
-                        sonar("ui_aceptar"); sel = next(i for i, nv in enumerate(NIVELES) if nv["zona"] == z)
+                if flecha_izq.collidepoint(e.pos):
+                    sonar("ui_mover"); cambiar_zona(-1); aviso = ""
+                    continue
+                if flecha_der.collidepoint(e.pos):
+                    sonar("ui_mover"); cambiar_zona(1); aviso = ""
+                    continue
                 for i, r in rects.items():
                     if r.collidepoint(e.pos):
                         if nivel_bloqueado(i):
-                            aviso = "Nivel bloqueado: completa antes la zona anterior."; sonar("ui_volver")
+                            aviso = "Nivel bloqueado: completa antes la estación anterior."
+                            temblor[i] = pygame.time.get_ticks(); sonar("ui_volver")
                         else:
                             sonar("ui_aceptar")
                             return i
         zona = NIVELES[sel]["zona"]
+        est = ESTACIONES[zona]
         pantalla.blit(fondo_marca(w, h), (0, 0))
-        t = f_tit.render("Elige el nivel", True, (255, 170, 60))
-        pantalla.blit(t, t.get_rect(center=(w // 2, 40)))
-        for z, r in tab_rects.items():
-            act = (z == zona)
-            pygame.draw.rect(pantalla, (255, 120, 60) if act else (50, 62, 54), r, border_radius=6)
-            s = f_nom.render(f"{z}. {ZONAS[z][0]}", True, (255, 255, 255) if act else (190, 190, 190))
-            pantalla.blit(s, s.get_rect(center=r.center))
+        for b, col in enumerate(est["cielo"]):
+            pantalla.fill(col, (0, b * 28, w, 28))
+        pygame.draw.circle(pantalla, est["sol"], (int(w * 0.22), 62), 22)
+        base = [(0, 118), (0.13, 100), (0.29, 112), (0.49, 96), (0.69, 110), (0.85, 98), (1, 112)]
+        pts = [(int(fx * w) if fx else 0, y) for fx, y in base] + [(w, 138), (0, 138)]
+        pygame.draw.polygon(pantalla, est["colina"], pts)
+        tit = f_tit.render(est["nombre"], True, (60, 36, 10))
+        pantalla.blit(tit, tit.get_rect(center=(w // 2, 42)))
+        sub = fuente.render(f"{est['meses']}  -  {zonas.index(zona) + 1} de {len(zonas)}", True, (70, 44, 14))
+        pantalla.blit(sub, sub.get_rect(center=(w // 2, 72)))
+        for r_f, sentido in ((flecha_izq, -1), (flecha_der, 1)):
+            pygame.draw.rect(pantalla, (74, 44, 10), r_f, border_radius=4)
+            pygame.draw.rect(pantalla, (255, 200, 90), r_f, 2, border_radius=4)
+            cx_f, cy_f = r_f.center
+            pygame.draw.lines(pantalla, (255, 200, 90), False,
+                              [(cx_f - 5 * sentido, cy_f - 10), (cx_f + 5 * sentido, cy_f), (cx_f - 5 * sentido, cy_f + 10)], 4)
+            vec = ESTACIONES[zonas[(zonas.index(zona) + sentido) % len(zonas)]]["nombre"]
+            lv = f_p.render(vec, True, (60, 36, 10))
+            pantalla.blit(lv, lv.get_rect(center=(r_f.centerx, r_f.bottom + 12)))
+        yc = y0 + ch // 2
+        for a, b in zip(idxs, idxs[1:]):
+            col = (107, 107, 90) if nivel_bloqueado(b) else (224, 178, 106)
+            for x in range(rects[a].right + 4, rects[b].left - 4, 14):
+                pygame.draw.rect(pantalla, col, (x, yc - 2, 8, 4))
+        ahora = pygame.time.get_ticks()
         for i, r in rects.items():
-            niv = NIVELES[i]; r = r.move(0, -2) if i == sel else r
+            niv = NIVELES[i]
+            dx = 0
+            if i in temblor and ahora - temblor[i] < 400:
+                dx = int(7 * (1 - (ahora - temblor[i]) / 400) * math.sin((ahora - temblor[i]) / 25))
+            r = r.move(dx, -2 if i == sel else 0)
             pygame.draw.rect(pantalla, (40, 52, 44), r, border_radius=8)
             pygame.draw.rect(pantalla, (255, 200, 120) if i == sel else (90, 90, 90), r, 3, border_radius=8)
             pantalla.blit(miniatura_nivel(niv, lado), (r.centerx - lado // 2, r.y + 10))
@@ -721,8 +779,9 @@ def seleccionar_nivel(pantalla, fuente):
                 vel = pygame.Surface(r.size, pygame.SRCALPHA)
                 vel.fill((10, 14, 12, 190))
                 pantalla.blit(vel, r.topleft)
-                c = f_nom.render("BLOQUEADO", True, (255, 200, 90))
-                pantalla.blit(c, c.get_rect(center=(r.centerx, r.y + lado // 2 + 10)))
+                dibujar_candado(pantalla, r.centerx, r.y + lado // 2 - 4, 1.2)
+                c = f_nom.render("Bloqueado", True, (255, 200, 90))
+                pantalla.blit(c, c.get_rect(center=(r.centerx, r.y + lado // 2 + 40)))
         niv = NIVELES[sel]
         py = y0 + ch + 14
         ficha = pygame.Rect(mg, py, w - 2 * mg, h - py - 44)
@@ -739,7 +798,7 @@ def seleccionar_nivel(pantalla, fuente):
         for txt, fnt, col in lineas:
             pantalla.blit(fnt.render(txt, True, col), (ficha.x + 16, yy))
             yy += 30
-        v = fuente.render("Izq/Der: nivel   Arriba/Abajo: zona   Enter: jugar   Esc: volver", True, (170, 170, 170))
+        v = fuente.render("Izq/Der: nivel   Arriba/Abajo o flechas: estación   Enter: jugar   Esc: volver", True, (170, 170, 170))
         pantalla.blit(v, v.get_rect(center=(w // 2, h - 22)))
         pygame.display.flip()
         reloj.tick(30)
