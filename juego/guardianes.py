@@ -3861,15 +3861,32 @@ def render_imagen_resultados(est, ev):
     centrado("Simulación de incendios forestales - Chaco boliviano y Tarija", f_p, (190, 190, 190), 372)
     return s
 
+def _carpeta_compartir():
+    # Carpeta de destino de la imagen: Descargas o Downloads del usuario; si no existen, output/compartir.
+    for nom in ("Descargas", "Downloads"):
+        d = os.path.join(os.path.expanduser("~"), nom)
+        if os.path.isdir(d):
+            return d
+    return COMPARTIR_DIR
+
+def _ruta_corta(r):
+    # Ruta para mostrar en pantalla: con ~ si esta dentro del home, relativa en otro caso.
+    ap = os.path.abspath(r)
+    home = os.path.expanduser("~")
+    if ap.startswith(home + os.sep):
+        return "~" + ap[len(home):]
+    return os.path.relpath(ap)
+
 def imagen_resultados(est, ev, s=None):
     # Guarda el PNG de resultados (lo dibuja si no se le da la superficie). Devuelve la ruta.
     import time
     if s is None:
         s = render_imagen_resultados(est, ev)
     niv = nivel_actual()
-    os.makedirs(COMPARTIR_DIR, exist_ok=True)
+    carpeta = _carpeta_compartir()
+    os.makedirs(carpeta, exist_ok=True)
     nombre = niv["id"] + ("_" + MODO_ESP["id"] if MODO_ESP["id"] else "") + "_" + time.strftime("%Y%m%d-%H%M%S") + ".png"
-    ruta = os.path.join(COMPARTIR_DIR, nombre)
+    ruta = os.path.join(carpeta, nombre)
     pygame.image.save(s, ruta)
     return ruta
 
@@ -4117,7 +4134,20 @@ def dibujar_panel_final(pantalla, est, fuente, fuente_p, dt=None):
     est["fin_btns"] = dibujar_botones_fin(pantalla, est, _fuente_fin(28), pygame.Rect(pn.x + 60, y_b - 44, pn.w - 120, 0))
     im = est.get("img_msg")
     if im and im[0] == id(ev):
-        centrado(im[1], _fuente_fin(22), (120, 230, 120), pn.bottom - 18)
+        _f_av = _fuente_fin(22)
+        _ancho_av = pn.w - 40
+        _col_av = (120, 230, 120)
+        if _f_av.size(im[1])[0] <= _ancho_av:
+            centrado(im[1], _f_av, _col_av, pn.bottom - 18)
+        else:
+            centrado("Imagen guardada:", _f_av, _col_av, pn.bottom - 36)
+            _rt_av = im[1].split(": ", 1)[-1]
+            _tam_av = 22
+            _f_rt = _f_av
+            while _f_rt.size(_rt_av)[0] > _ancho_av and _tam_av > 12:
+                _tam_av -= 1
+                _f_rt = _fuente_fin(_tam_av)
+            centrado(_rt_av, _f_rt, _col_av, pn.bottom - 16)
     else:
         centrado("I = ver imagen y guardarla", _fuente_fin(22), (200, 190, 150), pn.bottom - 18)
 
@@ -6049,7 +6079,7 @@ def main():
                 elif e.key == pygame.K_i and est.get("ver_eval") and est.get("evaluacion"):
                     _r = vista_imagen_resultados(pantalla, est, est["evaluacion"])
                     if _r and _r != "salir":
-                        est["img_msg"] = (id(est["evaluacion"]), "Imagen guardada: " + os.path.basename(_r))
+                        est["img_msg"] = (id(est["evaluacion"]), "Imagen guardada: " + _ruta_corta(_r))
                 elif e.key == pygame.K_r:
                     reiniciar()
                 elif e.key == pygame.K_m and "musica" in sonidos:
