@@ -2180,6 +2180,38 @@ def _salpicar(s, ancho, alto):
         s.set_at((px_, py_), (max(0, min(255, c[0] + d)), max(0, min(255, c[1] + d)), max(0, min(255, c[2] + d))))
 
 
+_CG_F = {}
+
+def cuenta_grande(pantalla, est, vista_w):
+    # Cuenta regresiva grande sobre el mapa (solo en emergencia critica). No toca la logica del juego.
+    import math
+    c = est.get("cuenta")
+    if c is None or est.get("nivel") != "critica" or est.get("evaluacion") is not None:
+        return
+    seg = max(0, c) * TICK_MS["critica"] // 1000
+    ahora = pygame.time.get_ticks()
+    urgente = c <= 5
+    periodo = 300 if c <= 3 else 600 if urgente else 1000
+    fase = (ahora % periodo) / periodo
+    latido = 1.0 + 0.15 * math.sin(fase * math.pi)
+    for tam in (20, 80):
+        if tam not in _CG_F:
+            _CG_F[tam] = _fuente_fin(tam)
+    col = (255, 80, 80)
+    if c <= 3 and fase < 0.5:
+        col = (255, 240, 240)
+    caja = pygame.Rect(0, 0, 190, 118)
+    caja.midtop = (vista_w // 2, 60)
+    pygame.draw.rect(pantalla, (70, 10, 10), caja, border_radius=12)
+    pygame.draw.rect(pantalla, col, caja, 3, border_radius=12)
+    rot = _CG_F[20].render("TIEMPO RESTANTE", True, (255, 200, 200))
+    pantalla.blit(rot, rot.get_rect(center=(caja.centerx, caja.y + 18)))
+    num = _CG_F[80].render(str(seg) + " s", True, col)
+    num = pygame.transform.smoothscale(num, (max(1, int(num.get_width() * latido)), max(1, int(num.get_height() * latido))))
+    pantalla.blit(num, num.get_rect(center=(caja.centerx, caja.y + 72)))
+    if urgente and fase < 0.5:
+        pygame.draw.rect(pantalla, (255, 40, 40), (0, 0, vista_w, pantalla.get_height()), 6)
+
 def banner_emergencia(pantalla, est, fnt, x0, py):
     # caja con triangulo de alerta, nivel, cuenta regresiva e Ignis reducido
     niv = est["nivel"]
@@ -4097,15 +4129,33 @@ def dibujar_panel_final(pantalla, est, fuente, fuente_p, dt=None):
     sy = pn.y + 214
     sp = int(R * 2.7)
     est["fin_estrellas"] = []
+    _fs = est.get("fin_snd")
+    if _fs is None or _fs[0] != id(ev):
+        _fs = est["fin_snd"] = (id(ev), set())
     for i in range(3):
         x = cx + (i - 1) * sp
         llena = i < estrellas
         k = max(0.0, min(1.0, (dt - 350 - i * 400) / 300.0))
+        te = dt - 350 - i * 400
+        if llena and te >= 0 and i not in _fs[1]:
+            _fs[1].add(i)
+            try:
+                sonar("ui_moneda")
+            except Exception:
+                pass
         if llena and k > 0:
             Rk = int(R * (0.55 + 0.45 * k) + R * 0.15 * math.sin(k * math.pi))
             dibujar_estrella(pantalla, x, sy, Rk, True)
         else:
             dibujar_estrella(pantalla, x, sy, R, False)
+        if llena and 0 <= te < 650:
+            f = te / 650.0
+            pygame.draw.circle(pantalla, (255, int(235 - 60 * f), int(140 - 100 * f)), (x, sy), int(R * (0.8 + 1.2 * f)), 2)
+            for j in range(8):
+                ang = j * math.pi / 4 + 0.3
+                rr = R * (0.9 + 1.4 * f)
+                ss = max(1, int(5 * (1 - f)))
+                pantalla.fill((255, 240, 150), (int(x + math.cos(ang) * rr) - ss // 2, int(sy + math.sin(ang) * rr) - ss // 2, ss, ss))
         est["fin_estrellas"].append((x, sy, R))
     centrado(f"{estrellas} de 3 estrellas" if estrellas else "Sin estrellas", _fuente_fin(26), (230, 230, 230), sy + R + 22)
     centrado(f"{ev.get('puntos', 0)} puntos", _fuente_fin(54), (255, 235, 150), pn.y + 330, (60, 40, 0))
@@ -6422,6 +6472,7 @@ def main():
         py = 270
         col_n = {"inicial": (120, 255, 160), "avanzada": (255, 200, 80), "critica": (255, 80, 80)}[est["nivel"]]
         banner_emergencia(pantalla, est, fuente_p, vista_w, py)
+        cuenta_grande(pantalla, est, vista_w)
         py += 50
         py = panel_resumen(pantalla, est, fuente_p, px, py)
         dibujar_minimapa(pantalla, est, n, px, py, vista_w, vista_h, (cam_x, cam_y), fuente_p)
