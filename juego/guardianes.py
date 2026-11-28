@@ -4834,6 +4834,13 @@ def dibujar_minimapa(pantalla, est, n, px, py, vista_w, vista_h, cam, fnt):
     for a in est["animales"]:
         col = (120, 255, 160) if a[2] == "salvo" else (255, 230, 60)
         pantalla.fill(col, (r.x + int(a[0] * k), r.y + int(a[1] * k), 2, 2))
+    _ah = pygame.time.get_ticks()
+    if (_ah // 250) % 2 == 0:
+        for mx_, my_, mcol, mfin in est.get("marcas", []):
+            if mfin > _ah:
+                xx, yy = r.x + int(mx_ * k), r.y + int(my_ * k)
+                pantalla.fill((0, 0, 0), (xx - 3, yy - 3, 8, 8))
+                pantalla.fill(mcol, (xx - 2, yy - 2, 6, 6))
     for qx, qy, col in ((est["bx"], est["by"], (255, 140, 40)), (est["vx"], est["vy"], (90, 200, 255))):
         x, y = r.x + int(qx * k), r.y + int(qy * k)
         pantalla.fill((0, 0, 0), (x - 2, y - 2, 6, 6))
