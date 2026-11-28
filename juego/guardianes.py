@@ -89,11 +89,40 @@ def _rect_pixel(surf, color, rect, width=0, border_radius=0, *args, **kw):
 pygame.draw.rect = _rect_pixel
 
 
+_PAL_EST = {
+    2: dict(rampa=((70, 50, 22), (146, 108, 40), (214, 164, 64)), flor=None, suelo=(212, 164, 92)),
+    3: dict(rampa=((44, 56, 52), (92, 112, 100), (150, 170, 156)), flor=((232, 120, 168),), suelo=(186, 170, 150)),
+    4: dict(rampa=((36, 96, 48), (84, 160, 70), (156, 214, 100)),
+            flor=((250, 214, 60), (250, 214, 60), (236, 140, 180)), suelo=(196, 168, 112)),
+}
+_PAL_VERANO = dict(rampa=None, flor=None, suelo=(205, 160, 105))
+
+
+def PAL_EST():
+    """Paleta visual de la estacion del nivel actual (solo dibujo; no toca el motor)."""
+    return _PAL_EST.get(nivel_actual()["zona"], _PAL_VERANO)
+
+
+def _col_est(c):
+    """Mapa de gradiente: reasigna un verde del juego a la rampa de la estacion (verano = sin cambios)."""
+    r = PAL_EST()["rampa"]
+    if r is None:
+        return c
+    lum = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+    if lum <= 30:
+        return r[0]
+    if lum >= 140:
+        return r[2]
+    a, b, l0, l1 = (r[0], r[1], 30, 70) if lum <= 70 else (r[1], r[2], 70, 140)
+    f = (lum - l0) / (l1 - l0)
+    return tuple(int(a[k] + (b[k] - a[k]) * f) for k in range(3))
+
+
 def obtener_tiles():
     """Tiles pixel art dibujados por codigo (se construyen una sola vez)."""
-    if _TILES.get('C') == CELDA:
+    if _TILES.get('C') == (CELDA, nivel_actual()['zona']):
         return _TILES
-    _TILES.clear(); _TILES['C'] = CELDA
+    _TILES.clear(); _TILES['C'] = (CELDA, nivel_actual()['zona'])
     C = CELDA
 
     def base(col):
@@ -106,7 +135,7 @@ def obtener_tiles():
             s.set_at((x % C, y % C), col)
 
     veg = []
-    for b in [(36, 92, 46), (48, 128, 54), (64, 164, 66)]:
+    for b in [_col_est((36, 92, 46)), _col_est((48, 128, 54)), _col_est((64, 164, 66))]:
         claro = tuple(min(255, c + 34) for c in b)
         brillo = tuple(min(255, c + 70) for c in b)
         oscuro = tuple(max(0, c - 18) for c in b)
@@ -141,7 +170,7 @@ def obtener_tiles():
             s.fill((120, 200, 255), (v + 4, y + 7, 5, 1))
             s.fill((22, 118, 205), (C - 8 - v, y + 10, 4, 1))
         agua.append(s)
-        s = base((205, 160, 105))
+        s = base(PAL_EST()["suelo"])
         puntos(s, (172, 130, 84), [(v, 1), (C - 1 - v, C - 2)])
         puntos(s, (150, 175, 95), [(v + 2, 3), (v + 2, 4), (C - 1 - v, 1)])
         puntos(s, (224, 184, 130), [(C - 2 - v, 2)])
@@ -1972,6 +2001,16 @@ def suavizar_bordes(sup, estado, n):
                     sup.blit(borde_sup("mojado_t", mojado_t, lado, var, 1), (x0, y0))
 
 
+def _flores_copa(spr, cx, cy, e, v, w):
+    cols = PAL_EST()["flor"]
+    if not cols:
+        return
+    for k in range(10):
+        px = cx + e(((k * 13 + v * 7 + w * 5) % 27) - 13)
+        py = cy + e(((k * 17 + v * 11 + w * 3) % 23) - 13)
+        pygame.draw.circle(spr, cols[k % len(cols)], (px, py), max(1, e(2)))
+
+
 def _dibujar_copa(spr, v, w):
     # copa redonda de 6 lobulos; el tronco se pinta antes y queda debajo de la copa
     C3 = CELDA * 3
@@ -1981,17 +2020,18 @@ def _dibujar_copa(spr, v, w):
     spr.fill((84, 56, 32), (cx - e(3), e(33), e(6), e(12)))
     spr.fill((58, 38, 22), (cx + e(1), e(33), e(2), e(12)))
     spr.fill((120, 84, 50), (cx - e(3), e(33), max(1, e(1)), e(12)))
-    mid = (30 + 4 * v, 92 + 8 * v, 44 + 3 * v)
-    luz = (44 + 5 * v, 118 + 8 * v, 54 + 3 * v)
-    sombra = (20, 68 + 4 * v, 34)
+    mid = _col_est((30 + 4 * v, 92 + 8 * v, 44 + 3 * v))
+    luz = _col_est((44 + 5 * v, 118 + 8 * v, 54 + 3 * v))
+    sombra = _col_est((20, 68 + 4 * v, 34))
     sg = -1 if w else 1
     for dx, dy, r in ((0, -9, 10), (-10, -3, 10), (10, -3, 10), (-10, 6, 9), (10, 6, 9), (0, 4, 12)):
         px, py, rr = cx + sg * e(dx), cy + e(dy), e(r)
-        pygame.draw.circle(spr, (16, 48, 28), (px, py), rr + 1)
+        pygame.draw.circle(spr, _col_est((16, 48, 28)), (px, py), rr + 1)
         pygame.draw.circle(spr, mid, (px, py), rr)
         pygame.draw.circle(spr, sombra, (px, py), rr, 2, draw_bottom_right=True)
         pygame.draw.circle(spr, luz, (px - e(2), py - e(3)), max(2, rr - e(4)))
-        pygame.draw.circle(spr, (92, 172, 80), (px - e(3), py - e(4)), max(1, rr // 3))
+        pygame.draw.circle(spr, _col_est((92, 172, 80)), (px - e(3), py - e(4)), max(1, rr // 3))
+    _flores_copa(spr, cx, cy, e, v, w)
 
 
 def _dibujar_pino(spr, v, w):
@@ -2002,17 +2042,17 @@ def _dibujar_pino(spr, v, w):
     pygame.draw.ellipse(spr, (14, 40, 22), (e(6), e(41), e(36), e(6)))
     spr.fill((84, 56, 32), (cx - e(2), e(38), e(4), e(8)))
     spr.fill((58, 38, 22), (cx + e(1), e(38), max(1, e(1)), e(8)))
-    oscuro = (10, 42, 32)
-    mid = (22 + 3 * v, 84 + 5 * v, 60 + 3 * v)
-    luz = (34 + 4 * v, 112 + 6 * v, 78 + 3 * v)
-    umbra = (16, 62 + 3 * v, 46)
+    oscuro = _col_est((10, 42, 32))
+    mid = _col_est((22 + 3 * v, 84 + 5 * v, 60 + 3 * v))
+    luz = _col_est((34 + 4 * v, 112 + 6 * v, 78 + 3 * v))
+    umbra = _col_est((16, 62 + 3 * v, 46))
     for ap, base, hw in ((19, 42, 19), (10, 31, 15), (2, 20, 10)):   # de abajo hacia arriba
         a, b, m = e(ap), e(base), e(hw)
         pygame.draw.polygon(spr, oscuro, [(cx, a - 1), (cx + m + 1, b + 1), (cx - m - 1, b + 1)])
         pygame.draw.polygon(spr, mid, [(cx, a), (cx + m, b), (cx - m, b)])
         pygame.draw.polygon(spr, umbra if w else luz, [(cx, a), (cx, b), (cx - m, b)])
         pygame.draw.polygon(spr, luz if w else umbra, [(cx, a), (cx + m, b), (cx, b)])
-        pygame.draw.line(spr, (80, 158, 108), (cx - 1, a + 2), (cx - m + e(3), b - 2))
+        pygame.draw.line(spr, _col_est((80, 158, 108)), (cx - 1, a + 2), (cx - m + e(3), b - 2))
 
 
 def arbol3(sup, x0, y0, v):
@@ -2022,7 +2062,7 @@ def arbol3(sup, x0, y0, v):
     gi, gj = y0 // CELDA // 3, x0 // CELDA // 3
     h = (gi * 5 + gj * 7 + gi * gj) % 10
     tipo = "pino" if h < 4 else "copa"
-    clave = (CELDA, tipo, v, h % 2)
+    clave = (CELDA, tipo, v, h % 2, nivel_actual()['zona'])
     spr = _ARBOLES.get(clave)
     if spr is None:
         spr = pygame.Surface((CELDA * 3, CELDA * 3), pygame.SRCALPHA)
@@ -2040,10 +2080,10 @@ def arbol3_viejo(sup, x0, y0, v):
     pygame.draw.ellipse(sup, (14, 40, 22), (x0 + 1, y0 + C3 - 5, C3 - 2, 5))
     sup.fill((90, 60, 35), (cx - 1, y0 + C3 - 6, 3, 5))
     sup.fill((60, 40, 24), (cx + 1, y0 + C3 - 6, 1, 5))
-    pygame.draw.circle(sup, (18, 54, 30), (cx, cy), r + 1)
-    pygame.draw.circle(sup, (26 + 4 * v, 84 + 8 * v, 40 + 4 * v), (cx, cy), r)
-    pygame.draw.circle(sup, (36 + 5 * v, 112 + 10 * v, 52), (cx - 1, cy - 1), max(2, r * 2 // 3))
-    pygame.draw.circle(sup, (70 + 6 * v, 156 + 8 * v, 72), (cx - 2, cy - 3), max(1, r // 3))
+    pygame.draw.circle(sup, _col_est((18, 54, 30)), (cx, cy), r + 1)
+    pygame.draw.circle(sup, _col_est((26 + 4 * v, 84 + 8 * v, 40 + 4 * v)), (cx, cy), r)
+    pygame.draw.circle(sup, _col_est((36 + 5 * v, 112 + 10 * v, 52)), (cx - 1, cy - 1), max(2, r * 2 // 3))
+    pygame.draw.circle(sup, _col_est((70 + 6 * v, 156 + 8 * v, 72)), (cx - 2, cy - 3), max(1, r // 3))
     sup.set_at((cx - 3, cy - 4), (150, 215, 120))
     sup.set_at((cx + 2, cy + 2), (16, 48, 26))
     sup.set_at((cx - 2, cy + 3), (16, 48, 26))
@@ -5492,10 +5532,10 @@ def main():
                 h2 = (((i * 40503) ^ (j * 9973)) >> 3) & 15
                 if s == 1 and idx not in cubiertas and h2 == 3:
                     if CELDA >= 12:
-                        pygame.draw.ellipse(sup, (28, 64, 30), (x0 + 1, y0 + 4, CELDA - 2, CELDA - 5))
-                        pygame.draw.ellipse(sup, (52, 108, 46), (x0 + 2, y0 + 4, CELDA - 5, CELDA - 8))
-                        sup.fill((110, 170, 90), (x0 + 4, y0 + 5, 3, 2))
-                        sup.set_at((x0 + 9, y0 + 6), (140, 200, 110))
+                        pygame.draw.ellipse(sup, _col_est((28, 64, 30)), (x0 + 1, y0 + 4, CELDA - 2, CELDA - 5))
+                        pygame.draw.ellipse(sup, _col_est((52, 108, 46)), (x0 + 2, y0 + 4, CELDA - 5, CELDA - 8))
+                        sup.fill(_col_est((110, 170, 90)), (x0 + 4, y0 + 5, 3, 2))
+                        sup.set_at((x0 + 9, y0 + 6), _col_est((140, 200, 110)))
                     else:
                         sup.fill((46, 92, 40), (x0 + 1, y0 + 2, CELDA - 2, CELDA - 3))
                         sup.set_at((x0 + 2, y0 + 2), (110, 170, 90))
