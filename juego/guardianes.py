@@ -1152,6 +1152,38 @@ def pagar_monedas(est, ev):
     guardar_eco(d)
     sonar("ui_moneda") if g else None; est["monedas_txt"] = f"   EcoMonedas: +{g} (saldo {d['saldo']})"
 
+HISTORIAL_RUTA = "output/historial.json"
+HISTORIAL_MAX = 50
+
+
+def cargar_historial():
+    import json
+    try:
+        with open(HISTORIAL_RUTA, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, list) else []
+    except Exception:
+        return []
+
+
+def anotar_historial(est, ev):
+    """Agrega la partida terminada al historial (se conservan las ultimas HISTORIAL_MAX)."""
+    import json, time
+    h = cargar_historial()
+    niv = nivel_actual()
+    h.append(dict(fecha=time.strftime("%Y-%m-%d %H:%M"), id=niv["id"], nivel=niv["nombre"],
+                  modo=MODO_ESP["id"] or "campana", puntos=ev.get("puntos", 0),
+                  estrellas=ev.get("estrellas", 0), salvos=ev.get("salvos", 0), total=ev.get("total", 0),
+                  bosque=ev.get("bosque", 0), ronda=ev.get("ronda", 0),
+                  cumplida=str(ev.get("titulo", "")).startswith("MISION CUMPLIDA")))
+    try:
+        os.makedirs(os.path.dirname(HISTORIAL_RUTA) or ".", exist_ok=True)
+        with open(HISTORIAL_RUTA, "w", encoding="utf-8") as f:
+            json.dump(h[-HISTORIAL_MAX:], f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
 def registrar_salon(est):
     """Actualiza los records con la evaluacion de la partida (una vez por partida)."""
     import json
@@ -1165,6 +1197,7 @@ def registrar_salon(est):
     if est.get("ia_rol"):
         desbloquear(est, "manual:ia")
     pagar_monedas(est, ev)
+    anotar_historial(est, ev)
     if MODO_ESP["id"]:
         registrar_record(est, ev)   # los modos especiales no tocan el Salón ni la campaña
         return
@@ -1662,36 +1695,68 @@ def centro_asegurar_vigia():
     if r.returncode != 0:
         raise RuntimeError("no compila vigia_hibrido")
 
-def centro_vigia(par, salida, acciones):
-    """Una corrida del Vigia (MPI+OpenMP). Devuelve porcentajes y los pixeles del mapa de riesgo."""
+def centro_vigia(par, salida, acciones, procs=None, hilos=None):
+    """Una corrida del Vigia (MPI+OpenMP). Devuelve porcentajes, conteos, checksum y los pixeles del mapa de riesgo."""
     n = par["n"]
-    cmd = (f"cd /home/mpiuser/proyecto && mpirun -np {VIGIA_PROCS} --hostfile infrastructure/hostfile "
+    procs = procs or VIGIA_PROCS
+    hilos = hilos or VIGIA_HILOS
+    cmd = (f"cd /home/mpiuser/proyecto && mpirun -np {procs} --hostfile infrastructure/hostfile "
            f"--map-by node ./bin/vigia_hibrido --mapa data/maps/map_{n}.bin --sims {par['sims']} "
            f"--viento-ang {par['ang']} --viento-fuerza {par['fuerza']} --humedad {par['hum']} "
-           f"--pasos {CENTRO_PASOS} --semilla {CENTRO_SEMILLA} --hilos {VIGIA_HILOS} --salida {salida}")
+           f"--pasos {CENTRO_PASOS} --semilla {CENTRO_SEMILLA} --hilos {hilos} --salida {salida}")
     if acciones:
         cmd += f" --acciones {acciones}"
     cmd += " < /dev/null"
     r = subprocess.run(["docker", "exec", "-u", "mpiuser", "master", "bash", "-c", cmd],
                        capture_output=True, text=True, timeout=150)
     if r.returncode != 0:
-        raise RuntimeError("vigia fallo: " + (r.stderr.strip().splitlines() or ["?"])[-1])
+        utiles = [l.strip() for l in (r.stderr + "\n" + r.stdout).splitlines()
+                  if l.strip() and not set(l.strip()) <= {"-"}]
+        raise RuntimeError("vigia fallo: " + (utiles[0] if utiles else "?"))
     m_alto = re.search(r"riesgo > 50%\s*:\s*(\d+) \(([\d.]+)%\)", r.stdout)
     m_afec = re.search(r"afectadas\s*:\s*(\d+) \(([\d.]+)%\)", r.stdout)
     m_med = re.search(r"quema\s*:\s*([\d.]+)", r.stdout)
     m_t = re.search(r" t=([0-9.]+)", r.stdout)
+    m_cs = re.search(r"checksum=([0-9a-f]+)", r.stdout)
     if not (m_alto and m_afec and m_med and m_t):
         raise RuntimeError("no pude leer la salida del Vigia")
     datos = open(salida, "rb").read()
     if not datos.startswith(b"P5") or len(datos) < n * n:
         raise RuntimeError("PGM del Vigia inesperado")
-    return {"alto": float(m_alto.group(2)), "afect": float(m_afec.group(2)),
-            "media": float(m_med.group(1)), "t": float(m_t.group(1)), "pix": datos[-(n * n):]}
+    return {"alto": float(m_alto.group(2)), "alto_n": int(m_alto.group(1)),
+            "afect": float(m_afec.group(2)), "afect_n": int(m_afec.group(1)),
+            "media": float(m_med.group(1)), "t": float(m_t.group(1)),
+            "cs": m_cs.group(1) if m_cs else "?", "pix": datos[-(n * n):]}
+
+
+def centro_comparar(par):
+    """Mismo calculo (sin barrera) con 1 proceso x 1 hilo y con la configuracion del juego."""
+    centro_asegurar_vigia()
+    centro_asegurar_mapa(par["n"])
+    os.makedirs("output/vigia", exist_ok=True)
+    sec = centro_vigia(par, "output/vigia/centro_cmp_1x1.pgm", None, 1, 1)
+    prl = centro_vigia(par, "output/vigia/centro_cmp_par.pgm", None, VIGIA_PROCS, VIGIA_HILOS)
+    sp = sec["t"] / prl["t"] if prl["t"] > 0 else 0.0
+    return dict(sec=sec, prl=prl, speedup=sp, efic=sp / (VIGIA_PROCS * VIGIA_HILOS),
+                igual=(sec["cs"] == prl["cs"] and sec["pix"] == prl["pix"]), par=par)
+
+
+def centro_asegurar_mapa(n):
+    """Genera data/maps/map_<n>.bin dentro del contenedor si falta (misma receta que los scripts: semilla 42)."""
+    mapa = f"data/maps/map_{n}.bin"
+    orden = (f"cd /home/mpiuser/proyecto && mkdir -p data/maps && "
+             f"{{ [ -f {mapa} ] || python3 data/gen_map.py --n {n} --seed 42 --out {mapa}; }}")
+    r = subprocess.run(["docker", "exec", "-u", "mpiuser", "master", "bash", "-c", orden],
+                       capture_output=True, text=True, timeout=120)
+    if r.returncode != 0:
+        raise RuntimeError("no pude generar el mapa de " + str(n))
+
 
 def centro_calcular(par):
     """Vigia sin y con cortafuegos (misma semilla). Devuelve (sin, con, fila_barrera)."""
     centro_asegurar_vigia()
     n = par["n"]
+    centro_asegurar_mapa(n)
     os.makedirs("output/vigia", exist_ok=True)
     fila = n * par["fila"] // 100
     with open("output/vigia/centro_barrera.txt", "w") as f:
@@ -1710,80 +1775,203 @@ def centro_superficie(pix, n, esc):
             sup.set_at((i % n, i // n), color_riesgo(v))
     return pygame.transform.scale(sup, (n * esc, n * esc))
 
+def _grafica_barras(pantalla, rect, titulo, series, tope, fnt, fnt_p):
+    """Barras agrupadas. series = [(color o funcion(i)->color, [valores])]; el eje X numera las partidas."""
+    pygame.draw.rect(pantalla, (32, 44, 36), rect, border_radius=8)
+    pygame.draw.rect(pantalla, (255, 170, 60), rect, 2, border_radius=8)
+    pantalla.blit(fnt.render(titulo, True, (255, 220, 100)), (rect.x + 12, rect.y + 8))
+    gx, gy = rect.x + 44, rect.y + 40
+    gw, gh = rect.w - 44 - 14, rect.h - 40 - 28
+    for frac in (0, 0.5, 1.0):
+        y = gy + gh - int(gh * frac)
+        pygame.draw.line(pantalla, (70, 86, 74), (gx, y), (gx + gw, y), 1)
+        lb = fnt_p.render(str(int(round(tope * frac))), True, (190, 190, 190))
+        pantalla.blit(lb, (gx - lb.get_width() - 6, y - lb.get_height() // 2))
+    n = len(series[0][1])
+    if n == 0:
+        return
+    slot = gw / n
+    k = len(series)
+    bw = max(2, int((slot - 6) / k))
+    for i in range(n):
+        xb = gx + int(i * slot + (slot - bw * k) / 2)
+        for j, (col, vals) in enumerate(series):
+            alto = int(gh * min(1.0, vals[i] / tope)) if tope else 0
+            c = col(i) if callable(col) else col
+            pygame.draw.rect(pantalla, c, (xb + j * bw, gy + gh - alto, bw - 1, alto))
+        num = fnt_p.render(str(i + 1), True, (190, 190, 190))
+        pantalla.blit(num, (gx + int(i * slot + slot / 2) - num.get_width() // 2, gy + gh + 6))
+
+
 def centro_analisis(pantalla, fuente):
     # Centro de Analisis y Prediccion: devuelve None al volver, o 'salir' si se cierra la ventana.
+    # Paginas: 0 parametros y calculo del Vigia, 1 ultimas partidas, 2 paralelismo y tecnologias.
     w, h = pantalla.get_size()
     f_tit = pygame.font.Font(None, 46)
     f_n = pygame.font.Font(None, 30)
     f_p = pygame.font.Font(None, 22)
     fondo = fondo_marca(w, h)
     idx = [p[2] for p in CENTRO_PARAMS]
-    sel, msg, res = 0, "", None
+    sel, msg, res, pag, cmp_res = 0, "", None, 0, None
     reloj = pygame.time.Clock()
+    ancho = min(560, w - 60)
+    x0 = (w - ancho) // 2
+    VAL_W = 170
+    filas = [pygame.Rect(x0, 104 + k * 44, ancho, 38) for k in range(len(CENTRO_PARAMS))]
+    btn_izq = [pygame.Rect(r.right - 40 - 8 - VAL_W - 8 - 28, r.y + 5, 28, 28) for r in filas]
+    btn_der = [pygame.Rect(r.right - 40, r.y + 5, 28, 28) for r in filas]
+    yb = 104 + len(CENTRO_PARAMS) * 44 + 56
+    bw, gp = 190, 10
+    xb = max(8, (w - (3 * bw + 2 * gp)) // 2)
+    btn_calc = pygame.Rect(xb, yb, bw, 36)
+    btn_hist = pygame.Rect(xb + bw + gp, yb, bw, 36)
+    btn_paral = pygame.Rect(xb + 2 * (bw + gp), yb, bw, 36)
+    btn_volver = pygame.Rect(w // 2 - 100, h - 104, 200, 36)
+    ancho2 = min(w - 60, 900)
+    xl = (w - ancho2) // 2
+    y_cmp = 76 + 30 + 4 * 22 + 14
+    btn_cmp = pygame.Rect(xl + ancho2 - 200, y_cmp - 4, 200, 32)
+    BLANCO, GRIS = (255, 255, 255), (230, 230, 230)
+
+    def col_dif(v):
+        return (120, 230, 120) if v < 0 else (255, 200, 100) if v > 0 else GRIS
+
+    def parametros():
+        v = [CENTRO_PARAMS[k][1][idx[k]] for k in range(len(CENTRO_PARAMS))]
+        return {"ang": v[0], "fuerza": v[1], "hum": v[2], "sims": v[3], "n": v[4], "fila": v[5]}
+
+    def boton(r, txt, activo=False):
+        pygame.draw.rect(pantalla, (255, 87, 34) if activo else (45, 66, 52), r, border_radius=6)
+        pygame.draw.rect(pantalla, (255, 200, 120) if activo else (90, 120, 95), r, 2, border_radius=6)
+        s = f_n.render(txt, True, BLANCO)
+        pantalla.blit(s, s.get_rect(center=r.center))
+
+    def flecha(r, sentido):
+        pygame.draw.rect(pantalla, (30, 40, 34), r, border_radius=4)
+        pygame.draw.rect(pantalla, (255, 200, 120), r, 2, border_radius=4)
+        cx, cy = r.center
+        pygame.draw.polygon(pantalla, BLANCO,
+                            [(cx - 4 * sentido, cy - 7), (cx + 5 * sentido, cy), (cx - 4 * sentido, cy + 7)])
+
+    def dibujar_tabla(x, y, ancho_t, cabecera, filas_t, fracs):
+        RH = 24
+        xs = [x]
+        for fr in fracs:
+            xs.append(xs[-1] + int(ancho_t * fr))
+        pygame.draw.rect(pantalla, (64, 54, 38), (x, y, ancho_t, RH))
+        for c, txt in enumerate(cabecera):
+            s = f_p.render(txt, True, (255, 220, 100))
+            if c == 0:
+                pantalla.blit(s, (xs[0] + 8, y + 4))
+            else:
+                pantalla.blit(s, s.get_rect(center=((xs[c] + xs[c + 1]) // 2, y + RH // 2)))
+        for r_i, celdas in enumerate(filas_t):
+            yy = y + RH * (r_i + 1)
+            pygame.draw.rect(pantalla, (36, 48, 40) if r_i % 2 == 0 else (30, 40, 34), (x, yy, ancho_t, RH))
+            for c, (txt, col) in enumerate(celdas):
+                s = f_p.render(txt, True, col)
+                if c == 0:
+                    pantalla.blit(s, (xs[0] + 8, yy + 4))
+                else:
+                    pantalla.blit(s, s.get_rect(center=((xs[c] + xs[c + 1]) // 2, yy + RH // 2)))
+        pygame.draw.rect(pantalla, (255, 170, 60), (x, y, ancho_t, RH * (len(filas_t) + 1)), 1)
+
+    def calcular():
+        nonlocal res, msg
+        sonar("ui_aceptar")
+        par = parametros()
+        pantalla.blit(fondo, (0, 0))
+        c = f_tit.render("El Vigía está calculando...", True, (255, 220, 100))
+        pantalla.blit(c, c.get_rect(center=(w // 2, h // 2)))
+        pygame.display.flip()
+        try:
+            sin, con, fila = centro_calcular(par)
+            n = par["n"]
+            esc = max(1, min((w - 90) // 2 // n, (h - 360) // n))
+            res = {"sin": sin, "con": con, "fila": fila, "n": n, "esc": esc, "par": par,
+                   "s_sin": centro_superficie(sin["pix"], n, esc),
+                   "s_con": centro_superficie(con["pix"], n, esc)}
+            msg = ""
+        except Exception as ex:
+            msg = "Error: " + str(ex)
+
+    def comparar():
+        nonlocal cmp_res, msg
+        sonar("ui_aceptar")
+        par = parametros()
+        pantalla.blit(fondo, (0, 0))
+        c = f_tit.render(f"Midiendo 1 x 1 y {VIGIA_PROCS} x {VIGIA_HILOS}...", True, (255, 220, 100))
+        pantalla.blit(c, c.get_rect(center=(w // 2, h // 2)))
+        pygame.display.flip()
+        try:
+            cmp_res = centro_comparar(par)
+            msg = ""
+        except Exception as ex:
+            cmp_res = None
+            msg = "Error: " + str(ex)
+
     while True:
         for e in pygame.event.get():
             if e.type == pygame.QUIT:
                 return "salir"
-            if e.type != pygame.KEYDOWN:
-                continue
             if res is not None:
-                if e.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                if ((e.type == pygame.KEYDOWN and e.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE))
+                        or (e.type == pygame.MOUSEBUTTONDOWN and e.button == 1)):
                     res = None
                     sonar("ui_volver")
                 continue
-            if e.key == pygame.K_ESCAPE:
-                sonar("ui_volver")
-                return None
-            elif e.key == pygame.K_UP:
-                sel = (sel - 1) % len(CENTRO_PARAMS); sonar("ui_mover")
-            elif e.key == pygame.K_DOWN:
-                sel = (sel + 1) % len(CENTRO_PARAMS); sonar("ui_mover")
-            elif e.key in (pygame.K_LEFT, pygame.K_RIGHT):
-                d = 1 if e.key == pygame.K_RIGHT else -1
-                idx[sel] = (idx[sel] + d) % len(CENTRO_PARAMS[sel][1])
-                msg = ""
-            elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                sonar("ui_aceptar")
-                v = [CENTRO_PARAMS[k][1][idx[k]] for k in range(len(CENTRO_PARAMS))]
-                par = {"ang": v[0], "fuerza": v[1], "hum": v[2], "sims": v[3], "n": v[4], "fila": v[5]}
-                pantalla.blit(fondo, (0, 0))
-                c = f_tit.render("El Vigía está calculando...", True, (255, 220, 100))
-                pantalla.blit(c, c.get_rect(center=(w // 2, h // 2)))
-                pygame.display.flip()
-                try:
-                    sin, con, fila = centro_calcular(par)
-                    n = par["n"]
-                    esc = max(1, min((w - 90) // 2 // n, (h - 290) // n))
-                    res = {"sin": sin, "con": con, "fila": fila, "n": n, "esc": esc, "par": par,
-                           "s_sin": centro_superficie(sin["pix"], n, esc),
-                           "s_con": centro_superficie(con["pix"], n, esc)}
+            if pag in (1, 2):
+                if e.type == pygame.KEYDOWN:
+                    if e.key == pygame.K_ESCAPE:
+                        pag = 0; sonar("ui_volver")
+                    elif e.key == pygame.K_TAB:
+                        pag = 2 if pag == 1 else 0; sonar("ui_mover")
+                    elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and pag == 2:
+                        comparar()
+                elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
+                    if btn_volver.collidepoint(e.pos):
+                        pag = 0; sonar("ui_volver")
+                    elif pag == 2 and btn_cmp.collidepoint(e.pos):
+                        comparar()
+                continue
+            if e.type == pygame.MOUSEMOTION:
+                for k, r in enumerate(filas):
+                    if r.collidepoint(e.pos):
+                        sel = k
+            elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
+                for k, r in enumerate(filas):
+                    if btn_izq[k].collidepoint(e.pos) or btn_der[k].collidepoint(e.pos):
+                        sel = k
+                        d = 1 if btn_der[k].collidepoint(e.pos) else -1
+                        idx[k] = (idx[k] + d) % len(CENTRO_PARAMS[k][1])
+                        msg = ""
+                        sonar("ui_mover")
+                    elif r.collidepoint(e.pos):
+                        sel = k
+                if btn_calc.collidepoint(e.pos):
+                    calcular()
+                elif btn_hist.collidepoint(e.pos):
+                    pag = 1; msg = ""; sonar("ui_aceptar")
+                elif btn_paral.collidepoint(e.pos):
+                    pag = 2; msg = ""; sonar("ui_aceptar")
+            elif e.type == pygame.KEYDOWN:
+                if e.key == pygame.K_ESCAPE:
+                    sonar("ui_volver")
+                    return None
+                elif e.key == pygame.K_UP:
+                    sel = (sel - 1) % len(CENTRO_PARAMS); sonar("ui_mover")
+                elif e.key == pygame.K_DOWN:
+                    sel = (sel + 1) % len(CENTRO_PARAMS); sonar("ui_mover")
+                elif e.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                    d = 1 if e.key == pygame.K_RIGHT else -1
+                    idx[sel] = (idx[sel] + d) % len(CENTRO_PARAMS[sel][1])
                     msg = ""
-                except Exception as ex:
-                    msg = "Error: " + str(ex)
+                elif e.key == pygame.K_TAB:
+                    pag = 1; msg = ""; sonar("ui_aceptar")
+                elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                    calcular()
         pantalla.blit(fondo, (0, 0))
-        if res is None:
-            t = f_tit.render("Centro de Análisis y Predicción", True, (255, 170, 60))
-            pantalla.blit(t, t.get_rect(center=(w // 2, 46)))
-            sub = f_p.render("Laboratorio del Vigía: Monte Carlo sin y con cortafuegos", True, (200, 200, 200))
-            pantalla.blit(sub, sub.get_rect(center=(w // 2, 78)))
-            ancho = min(560, w - 60)
-            x0 = (w - ancho) // 2
-            for k, (nom, vals, _, fmt) in enumerate(CENTRO_PARAMS):
-                r = pygame.Rect(x0, 104 + k * 44, ancho, 38)
-                pygame.draw.rect(pantalla, (255, 87, 34) if k == sel else (50, 60, 52), r, border_radius=6)
-                pantalla.blit(f_n.render(nom, True, (255, 255, 255)), (r.x + 12, r.y + 8))
-                tv = f_n.render("<  " + fmt(vals[idx[k]]) + "  >", True, (255, 255, 255))
-                pantalla.blit(tv, (r.right - tv.get_width() - 12, r.y + 8))
-            nota = f_p.render("La cantidad de vegetación depende del mapa elegido.", True, (190, 190, 190))
-            pantalla.blit(nota, nota.get_rect(center=(w // 2, 104 + len(CENTRO_PARAMS) * 44 + 14)))
-            if msg:
-                m = f_n.render(msg, True, (255, 90, 90))
-                pantalla.blit(m, m.get_rect(center=(w // 2, 104 + len(CENTRO_PARAMS) * 44 + 42)))
-            av = f_p.render("Resultados experimentales y educativos, no son predicciones oficiales.", True, (255, 220, 100))
-            pantalla.blit(av, av.get_rect(center=(w // 2, h - 54)))
-            ay = f_p.render("Flechas: elegir y cambiar  |  Enter: calcular  |  Esc: volver", True, (190, 190, 190))
-            pantalla.blit(ay, ay.get_rect(center=(w // 2, h - 30)))
-        else:
+        if res is not None:
             n, esc = res["n"], res["esc"]
             lado = n * esc
             xs = (w - (2 * lado + 30)) // 2
@@ -1791,32 +1979,165 @@ def centro_analisis(pantalla, fuente):
             pantalla.blit(t, t.get_rect(center=(w // 2, 36)))
             for k, (clave, nom) in enumerate((("sin", "Sin cortafuegos"), ("con", "Con cortafuegos"))):
                 x = xs + k * (lado + 30)
-                lb = f_n.render(nom, True, (255, 255, 255))
+                lb = f_n.render(nom, True, BLANCO)
                 pantalla.blit(lb, lb.get_rect(center=(x + lado // 2, 78)))
                 pantalla.blit(res["s_" + clave], (x, 96))
                 if clave == "con":
-                    yb = 96 + res["fila"] * esc
-                    pygame.draw.line(pantalla, (255, 255, 255), (x, yb), (x + lado, yb), 2)
-                d = res[clave]
-                tx = f_p.render(f"Riesgo alto (>50 %): {d['alto']:.1f} %   media: {d['media']:.3f}",
-                                True, (255, 255, 255))
-                pantalla.blit(tx, tx.get_rect(center=(x + lado // 2, 96 + lado + 14)))
-            dif = res["con"]["alto"] - res["sin"]["alto"]
-            tx = f_n.render(f"Con la barrera, el riesgo alto cambia {dif:+.1f} puntos porcentuales",
-                            True, (120, 230, 120) if dif < 0 else (255, 200, 100))
-            pantalla.blit(tx, tx.get_rect(center=(w // 2, 96 + lado + 42)))
+                    yl = 96 + res["fila"] * esc
+                    pygame.draw.line(pantalla, BLANCO, (x, yl), (x + lado, yl), 2)
+            sin, con = res["sin"], res["con"]
+            d_alto = con["alto"] - sin["alto"]
+            d_an = con["alto_n"] - sin["alto_n"]
+            d_af = con["afect_n"] - sin["afect_n"]
+            d_me = con["media"] - sin["media"]
+            filas_t = [
+                [("Riesgo alto (>50 %)", GRIS), (f"{sin['alto']:.1f} %", BLANCO), (f"{con['alto']:.1f} %", BLANCO),
+                 (f"{d_alto:+.1f} pts", col_dif(d_alto))],
+                [("Celdas con riesgo alto", GRIS), (str(sin["alto_n"]), BLANCO), (str(con["alto_n"]), BLANCO),
+                 (f"{d_an:+d}", col_dif(d_an))],
+                [("Celdas afectadas", GRIS), (f"{sin['afect_n']} ({sin['afect']:.1f} %)", BLANCO),
+                 (f"{con['afect_n']} ({con['afect']:.1f} %)", BLANCO), (f"{d_af:+d}", col_dif(d_af))],
+                [("Quema media", GRIS), (f"{sin['media']:.3f}", BLANCO), (f"{con['media']:.3f}", BLANCO),
+                 (f"{d_me:+.3f}", col_dif(d_me))],
+                [("Tiempo del motor", GRIS), (f"{sin['t']:.2f} s", BLANCO), (f"{con['t']:.2f} s", BLANCO), ("", GRIS)],
+            ]
+            y_t = 96 + lado + 12
+            tw = min(w - 60, 760)
+            dibujar_tabla((w - tw) // 2, y_t, tw, ("Métrica", "Sin barrera", "Con barrera", "Diferencia"),
+                          filas_t, (0.34, 0.22, 0.22, 0.22))
+            y_s = y_t + 24 * 6 + 20
+            tx = f_n.render(f"Con la barrera, el riesgo alto cambia {d_alto:+.1f} puntos porcentuales",
+                            True, (120, 230, 120) if d_alto < 0 else (255, 200, 100))
+            pantalla.blit(tx, tx.get_rect(center=(w // 2, y_s)))
             p = res["par"]
             info = (f"Viento {p['ang']} grados, fuerza {p['fuerza']:.1f}  |  humedad {p['hum']:.1f}  |  "
-                    f"{p['sims']} sims, {CENTRO_PASOS} pasos  |  motor {res['sin']['t'] + res['con']['t']:.1f} s")
-            pantalla.blit(f_p.render(info, True, (190, 190, 190)),
-                          f_p.render(info, True, (0, 0, 0)).get_rect(center=(w // 2, 96 + lado + 66)))
+                    f"{p['sims']} sims, {CENTRO_PASOS} pasos  |  mapa {p['n']} x {p['n']}")
+            ti = f_p.render(info, True, (190, 190, 190))
+            pantalla.blit(ti, ti.get_rect(center=(w // 2, y_s + 24)))
             lg = f_p.render("Azul = riesgo bajo, rojo = riesgo alto. Experimental y educativo, no es una predicción oficial.",
                             True, (255, 220, 100))
             pantalla.blit(lg, lg.get_rect(center=(w // 2, h - 54)))
-            ay = f_p.render("Enter o Esc: volver a los parámetros", True, (190, 190, 190))
+            ay = f_p.render("Enter, Esc o clic: volver a los parámetros", True, (190, 190, 190))
+            pantalla.blit(ay, ay.get_rect(center=(w // 2, h - 30)))
+        elif pag == 0:
+            t = f_tit.render("Centro de Análisis y Predicción", True, (255, 170, 60))
+            pantalla.blit(t, t.get_rect(center=(w // 2, 46)))
+            sub = f_p.render("Laboratorio del Vigía: Monte Carlo sin y con cortafuegos", True, (200, 200, 200))
+            pantalla.blit(sub, sub.get_rect(center=(w // 2, 78)))
+            for k, (nom, vals, _, fmt) in enumerate(CENTRO_PARAMS):
+                r = filas[k]
+                pygame.draw.rect(pantalla, (255, 87, 34) if k == sel else (50, 60, 52), r, border_radius=6)
+                pantalla.blit(f_n.render(nom, True, BLANCO), (r.x + 12, r.y + 8))
+                flecha(btn_izq[k], -1)
+                flecha(btn_der[k], 1)
+                tv = f_n.render(fmt(vals[idx[k]]), True, BLANCO)
+                pantalla.blit(tv, tv.get_rect(center=((btn_izq[k].right + btn_der[k].left) // 2, r.centery)))
+            nota = f_p.render("La cantidad de vegetación depende del mapa elegido.", True, (190, 190, 190))
+            pantalla.blit(nota, nota.get_rect(center=(w // 2, 104 + len(CENTRO_PARAMS) * 44 + 14)))
+            if msg:
+                m = f_n.render(msg, True, (255, 90, 90))
+                pantalla.blit(m, m.get_rect(center=(w // 2, 104 + len(CENTRO_PARAMS) * 44 + 42)))
+            boton(btn_calc, "Calcular", True)
+            boton(btn_hist, "Últimas partidas")
+            boton(btn_paral, "Paralelismo")
+            av = f_p.render("Resultados experimentales y educativos, no son predicciones oficiales.", True, (255, 220, 100))
+            pantalla.blit(av, av.get_rect(center=(w // 2, h - 54)))
+            ay = f_p.render("Flechas o clic: cambiar  |  Enter: calcular  |  Tab: otras páginas  |  Esc: volver", True, (190, 190, 190))
+            pantalla.blit(ay, ay.get_rect(center=(w // 2, h - 30)))
+        elif pag == 1:
+            hist = cargar_historial()[-10:]
+            t = f_tit.render("Últimas partidas", True, (255, 170, 60))
+            pantalla.blit(t, t.get_rect(center=(w // 2, 40)))
+            if not hist:
+                m = f_n.render("Aún no hay partidas registradas. Juega una y vuelve aquí.", True, GRIS)
+                pantalla.blit(m, m.get_rect(center=(w // 2, h // 2 - 30)))
+            else:
+                cumpl = sum(1 for p in hist if p.get("cumplida"))
+                prom = sum(p.get("puntos", 0) for p in hist) // len(hist)
+                mejor = max(p.get("puntos", 0) for p in hist)
+                sub = f_p.render(f"{len(hist)} partidas  |  misiones cumplidas: {cumpl}  |  promedio: {prom} pts  |  mejor: {mejor} pts",
+                                 True, (200, 200, 200))
+                pantalla.blit(sub, sub.get_rect(center=(w // 2, 72)))
+                mg = 16
+                cw = (w - 3 * mg) // 2
+                ch = max(160, h - 270)
+                r1 = pygame.Rect(mg, 92, cw, ch)
+                r2 = pygame.Rect(2 * mg + cw, 92, cw, ch)
+                tope = max(100, ((max(p.get("puntos", 0) for p in hist) + 99) // 100) * 100)
+                _grafica_barras(pantalla, r1, "Puntuación por partida",
+                                [(lambda i: (90, 200, 110) if hist[i].get("cumplida") else (240, 140, 60),
+                                  [p.get("puntos", 0) for p in hist])], tope, f_n, f_p)
+                _grafica_barras(pantalla, r2, "Animales y bosque (%)",
+                                [((90, 160, 240), [100 * p.get("salvos", 0) // max(1, p.get("total", 0)) for p in hist]),
+                                 ((90, 200, 110), [p.get("bosque", 0) for p in hist])], 100, f_n, f_p)
+                l1 = f_p.render("Verde: misión cumplida  |  Naranja: misión fallida", True, (190, 190, 190))
+                pantalla.blit(l1, l1.get_rect(center=(r1.centerx, r1.bottom + 14)))
+                l2 = f_p.render("Azul: animales a salvo  |  Verde: bosque conservado", True, (190, 190, 190))
+                pantalla.blit(l2, l2.get_rect(center=(r2.centerx, r2.bottom + 14)))
+                u = hist[-1]
+                modo = NOMBRES_MODO.get(u.get("modo"), "Campaña")
+                lu = f_p.render(f"Última: {u.get('nivel', '?')} ({modo}) - {u.get('puntos', 0)} pts, "
+                                f"{u.get('estrellas', 0)} estrellas, ronda {u.get('ronda', 0)}", True, (255, 220, 100))
+                pantalla.blit(lu, lu.get_rect(center=(w // 2, r1.bottom + 40)))
+            boton(btn_volver, "Parámetros")
+            ay = f_p.render("Tab: paralelismo  |  Esc o clic: volver a los parámetros", True, (190, 190, 190))
+            pantalla.blit(ay, ay.get_rect(center=(w // 2, h - 30)))
+        else:
+            t = f_tit.render("Paralelismo y tecnologías", True, (255, 170, 60))
+            pantalla.blit(t, t.get_rect(center=(w // 2, 40)))
+            y = 76
+            pantalla.blit(f_n.render("Cómo se calcula", True, (255, 220, 100)), (xl, y))
+            y += 30
+            pp = parametros()
+            for ln in (f"MPI reparte las simulaciones entre {VIGIA_PROCS} procesos, uno por nodo del clúster.",
+                       f"OpenMP las reparte entre {VIGIA_HILOS} hilos dentro de cada proceso.",
+                       "Cada simulación tiene su propia semilla: el resultado no depende de procesos ni hilos.",
+                       f"Ahora: mapa {pp['n']} x {pp['n']}, {pp['sims']} simulaciones, {CENTRO_PASOS} pasos, semilla {CENTRO_SEMILLA}."):
+                pantalla.blit(f_p.render(ln, True, GRIS), (xl + 8, y))
+                y += 22
+            pantalla.blit(f_n.render(f"Comparar 1 x 1 contra {VIGIA_PROCS} x {VIGIA_HILOS}", True, (255, 220, 100)), (xl, y_cmp))
+            boton(btn_cmp, "Comparar", True)
+            y = y_cmp + 38
+            if cmp_res is None:
+                pantalla.blit(f_p.render("Pulsa Comparar para medirlo en este equipo (tarda unos segundos).", True, GRIS), (xl + 8, y))
+                pantalla.blit(f_p.render("Consejo: con mapa 128 x 128 y 64 simulaciones la diferencia se nota más.", True, (190, 190, 190)), (xl + 8, y + 22))
+                if msg:
+                    pantalla.blit(f_p.render(msg, True, (255, 90, 90)), (xl + 8, y + 44))
+            else:
+                sec, prl = cmp_res["sec"], cmp_res["prl"]
+                dibujar_tabla(xl, y, ancho2, ("Configuración", "Tiempo", "Aceleración", "Eficiencia"),
+                              [[("1 proceso x 1 hilo", GRIS), (f"{sec['t']:.2f} s", BLANCO), ("1.00x", BLANCO), ("1.00", BLANCO)],
+                               [(f"{VIGIA_PROCS} procesos x {VIGIA_HILOS} hilos", GRIS), (f"{prl['t']:.2f} s", BLANCO),
+                                (f"{cmp_res['speedup']:.2f}x", BLANCO), (f"{cmp_res['efic']:.2f}", BLANCO)]],
+                              (0.40, 0.20, 0.20, 0.20))
+                y += 24 * 3 + 10
+                if cmp_res["igual"]:
+                    ok = f_p.render(f"Resultado idéntico: SÍ (checksum {sec['cs']})", True, (120, 230, 120))
+                else:
+                    ok = f_p.render("Resultado idéntico: NO, los mapas difieren", True, (255, 90, 90))
+                pantalla.blit(ok, (xl + 8, y))
+                cp = cmp_res["par"]
+                pantalla.blit(f_p.render(f"Medido con mapa {cp['n']} x {cp['n']} y {cp['sims']} simulaciones.", True, (190, 190, 190)), (xl + 8, y + 22))
+                pantalla.blit(f_p.render("Los tiempos dependen de este equipo y de los CPUs de cada nodo Docker; no son los datos oficiales del informe.",
+                                         True, (255, 220, 100)), (xl + 8, y + 44))
+                if msg:
+                    pantalla.blit(f_p.render(msg, True, (255, 90, 90)), (xl + 8, y + 66))
+            y = 410
+            pantalla.blit(f_n.render("Tecnologías", True, (255, 220, 100)), (xl, y))
+            y += 30
+            for ln in ("C++17: motor del autómata celular y el Vigía",
+                       "MPI (Open MPI): reparto de simulaciones entre procesos",
+                       "OpenMP: reparto entre los hilos de cada proceso",
+                       "Docker Compose: clúster de 3 nodos (master, worker1, worker2)",
+                       "Python y pygame: el juego y esta interfaz"):
+                pantalla.blit(f_p.render(ln, True, GRIS), (xl + 8, y))
+                y += 22
+            boton(btn_volver, "Parámetros")
+            ay = f_p.render("Enter o clic: comparar  |  Tab: parámetros  |  Esc: volver", True, (190, 190, 190))
             pantalla.blit(ay, ay.get_rect(center=(w // 2, h - 30)))
         pygame.display.flip()
         reloj.tick(30)
+
 
 def dibujar_fondo_panel(pantalla, x, ancho, alto):
     """Fondo del panel lateral: degradado verde oscuro y borde de acento naranja (cacheado)."""
