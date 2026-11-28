@@ -1561,6 +1561,17 @@ def salon(pantalla, fuente):
     fondo = fondo_marca(w, h)
     pag = 0
     reloj = pygame.time.Clock()
+    btn_pag_izq = pygame.Rect(w // 2 - 230, 105 - 18, 36, 36)
+    btn_pag_der = pygame.Rect(w // 2 + 194, 105 - 18, 36, 36)
+
+    def flecha(r, sentido):
+        sobre = r.collidepoint(pygame.mouse.get_pos())
+        pygame.draw.rect(pantalla, (255, 87, 34) if sobre else (30, 40, 34), r, border_radius=4)
+        pygame.draw.rect(pantalla, (255, 200, 120), r, 2, border_radius=4)
+        cx, cy = r.center
+        pygame.draw.polygon(pantalla, (255, 255, 255),
+                            [(cx - 4 * sentido, cy - 8), (cx + 5 * sentido, cy), (cx - 4 * sentido, cy + 8)])
+
     while True:
         for e in pygame.event.get():
             if e.type == pygame.QUIT:
@@ -1569,16 +1580,23 @@ def salon(pantalla, fuente):
                 if e.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_KP_ENTER):
                     return None
                 elif e.key == pygame.K_LEFT:
-                    pag = (pag - 1) % len(SALON_PAGINAS)
+                    pag = (pag - 1) % len(SALON_PAGINAS); sonar("ui_mover")
                 elif e.key == pygame.K_RIGHT:
-                    pag = (pag + 1) % len(SALON_PAGINAS)
+                    pag = (pag + 1) % len(SALON_PAGINAS); sonar("ui_mover")
+            elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
+                if btn_pag_izq.collidepoint(e.pos):
+                    pag = (pag - 1) % len(SALON_PAGINAS); sonar("ui_mover")
+                elif btn_pag_der.collidepoint(e.pos):
+                    pag = (pag + 1) % len(SALON_PAGINAS); sonar("ui_mover")
         nombre, modo = SALON_PAGINAS[pag]
         lineas = lineas_salon() if modo == "campana" else lineas_records(modo)
         pantalla.blit(fondo, (0, 0))
         t = f_tit.render("Salón de Guardianes", True, (255, 170, 60))
         pantalla.blit(t, t.get_rect(center=(w // 2, 60)))
-        sub = f_t.render(f"<  {nombre}  ({pag + 1}/{len(SALON_PAGINAS)})  >", True, (255, 220, 100))
+        sub = f_t.render(f"{nombre}  ({pag + 1}/{len(SALON_PAGINAS)})", True, (255, 220, 100))
         pantalla.blit(sub, sub.get_rect(center=(w // 2, 105)))
+        flecha(btn_pag_izq, -1)
+        flecha(btn_pag_der, 1)
         caja = pygame.Rect(40, 135, w - 80, h - 135 - 70)
         pygame.draw.rect(pantalla, (32, 44, 36), caja, border_radius=8)
         pygame.draw.rect(pantalla, (255, 170, 60), caja, 2, border_radius=8)
@@ -1590,7 +1608,7 @@ def salon(pantalla, fuente):
             for parte in _ajustar(linea, f_t, caja.w - 40):
                 pantalla.blit(f_t.render(parte, True, (235, 235, 235)), (caja.x + 20, yy))
                 yy += 30
-        v = f_p.render("Izquierda/Derecha: cambiar de modo  |  Esc: volver", True, (190, 190, 190))
+        v = f_p.render("Flechas o clic: cambiar de modo  |  Esc: volver", True, (190, 190, 190))
         pantalla.blit(v, v.get_rect(center=(w // 2, h - 30)))
         pygame.display.flip()
         reloj.tick(30)
