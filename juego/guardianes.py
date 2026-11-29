@@ -4579,11 +4579,45 @@ def estados_fauna(est):
 # Reaccion por especie: radio de alarma, pasos de huida por tick y distancia
 # a la que se paraliza de miedo (0 = nunca). Nadie muere: si no puede huir, queda pendiente.
 FAUNA_REACCION = {
-    "tapir":   dict(radio=6,  pasos=1, para=2),
+    "tapir":   dict(radio=6,  pasos=2, para=0),
     "jaguar":  dict(radio=8,  pasos=3, para=0),
-    "taitetu": dict(radio=7,  pasos=2, para=1),
+    "taitetu": dict(radio=7,  pasos=2, para=0),
     "loro":    dict(radio=10, pasos=4, para=0),
 }
+
+def _huida_bfs(estado, n, x0, y0, d0, dist, prof=12):
+    # Salida de emergencia cuando la huida normal queda atrapada (borde, esquina, llamas alrededor).
+    # Busca la celda mas lejana del fuego a <= prof pasos y devuelve el primer paso hacia ella.
+    from collections import deque
+    for pasar in ((False, True) if d0 <= 3 else (False,)):
+        previo = {(x0, y0): None}
+        cola = deque([((x0, y0), 0)])
+        mejor = None
+        while cola:
+            (x, y), p = cola.popleft()
+            if p > 0:
+                dn = dist(x, y)
+                if dn > d0 and (mejor is None or dn > mejor[0]):
+                    mejor = (dn, x, y)
+            if p >= prof:
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if (nx, ny) in previo or not (0 <= nx < n and 0 <= ny < n):
+                    continue
+                v = estado[ny * n + nx]
+                if v == 5 or (v == 2 and not pasar):
+                    continue
+                previo[(nx, ny)] = (x, y)
+                cola.append(((nx, ny), p + 1))
+        if mejor is not None:
+            c = (mejor[1], mejor[2])
+            while previo[c] != (x0, y0):
+                c = previo[c]
+            dc = dist(c[0], c[1])
+            if pasar or dc >= d0:
+                return (dc, c[0], c[1])
+    return None
 
 def mover_fauna(est):
     n, estado = est["n"], est["estado"]
@@ -4613,6 +4647,8 @@ def mover_fauna(est):
                         dn = dist(nx, ny)
                         if dn > d and (mejor is None or dn > mejor[0]):
                             mejor = (dn, nx, ny)
+                if mejor is None:
+                    mejor = _huida_bfs(estado, n, a[0], a[1], d, dist)
                 if mejor is None:
                     break
                 d, a[0], a[1] = mejor
