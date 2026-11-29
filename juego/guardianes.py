@@ -3539,12 +3539,53 @@ def dibujar_fx(pantalla, est):
                 py = cy + int(dy * f * 10 + 14 * f * f)
                 pygame.draw.rect(pantalla, col, (px - 1, py - 1, 3, 3))
                 pantalla.set_at((px - 1, py - 1), tuple(min(255, c + 80) for c in col))
+            # vapor gris que sube al apagarse la celda
+            if f > 0.35:
+                g = (f - 0.35) / 0.65
+                for k in range(4):
+                    vx_ = cx + (k - 1.5) * 5 + int(math.sin(g * 4 + k) * 3)
+                    vy_ = cy - 4 - int(26 * g) - k * 3
+                    rad = 3 + int(5 * g) + k % 2
+                    puff = pygame.Surface((rad * 2 + 2, rad * 2 + 2), pygame.SRCALPHA)
+                    pygame.draw.circle(puff, (225, 230, 235, int(110 * (1 - g))), (rad + 1, rad + 1), rad)
+                    pantalla.blit(puff, (int(vx_) - rad - 1, vy_ - rad - 1))
         elif tipo == "chorro":
-            if f < 0.8:
-                bx, by = extra
-                pygame.draw.line(pantalla, col, (int(bx * CELDA + CELDA // 2), int(by * CELDA + CELDA // 2)),
-                                 (cx, cy), 2)
-                pygame.draw.circle(pantalla, col, (cx, cy), 3 + int(3 * f))
+            bx, by = extra
+            sx, sy = int(bx * CELDA + CELDA // 2), int(by * CELDA + CELDA // 2)
+            ddx, ddy = cx - sx, cy - sy
+            dist = math.hypot(ddx, ddy) or 1.0
+            ux, uy = ddx / dist, ddy / dist
+            nx, ny = sx + int(ux * 9), sy + int(uy * 9)          # boquilla
+            arco = min(18.0, dist * 0.18)
+            vuelo = min(1.0, f / 0.35)
+            if f < 0.9:
+                # manguera: tubo amarillo con borde oscuro y boquilla metalica
+                ax, ay = sx - int(ux * 8), sy - int(uy * 8) + 3
+                pygame.draw.line(pantalla, (60, 45, 20), (ax, ay), (nx, ny), 4)
+                pygame.draw.line(pantalla, (225, 175, 40), (ax, ay), (nx, ny), 2)
+                pygame.draw.rect(pantalla, (60, 60, 70), (nx - 3, ny - 3, 7, 7))
+                pygame.draw.rect(pantalla, (185, 190, 200), (nx - 2, ny - 2, 5, 5))
+            if f < 0.85:
+                # chorro: gotas en arco que fluyen de la boquilla al foco
+                for k in range(16):
+                    u = (f * 2.6 + k / 16.0) % 1.0
+                    if u > vuelo:
+                        continue
+                    px = nx + (cx - nx) * u
+                    py = ny + (cy - ny) * u - math.sin(u * math.pi) * arco
+                    r = 2 if k % 4 else 1
+                    c2 = (205, 240, 255) if k % 3 == 0 else col
+                    pygame.draw.rect(pantalla, c2, (int(px) - r, int(py) - r, 2 * r + 1, 2 * r + 1))
+            if f > 0.3:
+                # salpicadura radial en el impacto
+                g = (f - 0.3) / 0.7
+                for k in range(10):
+                    a = k * math.pi / 5 + 0.3
+                    d = 3 + 12 * g
+                    px = cx + int(math.cos(a) * d)
+                    py = cy + int(math.sin(a) * d * 0.6) - int(10 * g * (1 - g))
+                    pygame.draw.rect(pantalla, (200, 238, 255), (px, py, 2, 2))
+                pygame.draw.circle(pantalla, col, (cx, cy), 3 + int(7 * g), 1)
         elif tipo == "destello":
             pygame.draw.circle(pantalla, col, (cx, cy), int(6 + 14 * f), 2)
             pygame.draw.circle(pantalla, col, (cx, cy), int(3 + 8 * f), 1)
@@ -3651,7 +3692,7 @@ def habilidad(est, tecla, desde_ia=False):
         est["msg"] = f"Manguera: {len(cand)} focos apuntados"
         for x, y in cand:
             fx_nuevo(est, "agua", x, y, 600, (120, 200, 255), AGUA_GOTAS)
-            fx_nuevo(est, "chorro", x, y, 300, (150, 220, 255), (bx, by))
+            fx_nuevo(est, "chorro", x, y, 550, (150, 220, 255), (bx, by))
     elif tecla == pygame.K_t:
         if estado_hab(est, "t_torre", CD_TORRE_MS) != "listo":
             est["msg"] = "Torre en recuperación"; return
