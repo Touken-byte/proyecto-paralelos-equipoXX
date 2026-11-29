@@ -5695,7 +5695,228 @@ def _logo_rayos(pantalla, d, t, k, w, cx, cy):
                             [(cx, cy), (cx + math.cos(a0) * w, cy + math.sin(a0) * w), (cx + math.cos(a1) * w, cy + math.sin(a1) * w)])
     pantalla.blit(tmp, (0, 0))
 
+# ---- Logo de la intro en pixel art grueso: las letras caen una a una (solo pygame) ----
+_LPX_GW, _LPX_GH, _LPX_STRIDE, _LPX_SHEAR = 32, 38, 37, 0.13
+_LPX_SW, _LPX_SH, _LPX_OX, _LPX_OY = 48, 48, 3, 3
+_LPX_BANDAS = ((255, 246, 130), (255, 232, 74), (255, 208, 44), (255, 180, 28), (255, 150, 20), (238, 112, 12))
+_LPX = {}
+_LPX_SPR = []
+
+def _lpx_glifo(ch):
+    s = pygame.Surface((_LPX_GW, _LPX_GH)); s.fill((0, 0, 0)); B = (255, 255, 255); N = (0, 0, 0)
+    def R(x0, y0, x1, y1):
+        s.fill(B, (x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+    if ch == "T":
+        R(0, 0, 31, 9); R(10, 0, 21, 37)
+    elif ch == "O":
+        pygame.draw.polygon(s, B, [(5, 0), (26, 0), (31, 5), (31, 32), (26, 37), (5, 37), (0, 32), (0, 5)])
+        pygame.draw.polygon(s, N, [(13, 10), (18, 10), (20, 12), (20, 25), (18, 27), (13, 27), (11, 25), (11, 12)])
+    elif ch == "U":
+        R(0, 0, 31, 37); s.fill(N, (11, 0, 10, 28))
+        pygame.draw.polygon(s, N, [(0, 37), (0, 33), (4, 37)]); pygame.draw.polygon(s, N, [(31, 37), (31, 33), (27, 37)])
+    elif ch == "K":
+        R(0, 0, 10, 37)
+        pygame.draw.polygon(s, B, [(21, 0), (31, 0), (18, 19), (8, 19)])
+        pygame.draw.polygon(s, B, [(8, 19), (18, 19), (31, 37), (21, 37)])
+    elif ch == "E":
+        R(0, 0, 10, 37); R(0, 0, 31, 9); R(0, 14, 26, 23); R(0, 28, 31, 37)
+    else:
+        R(0, 0, 9, 37); R(22, 0, 31, 37)
+        pygame.draw.polygon(s, B, [(0, 0), (11, 0), (31, 37), (20, 37)])
+    return [[s.get_at((x, y))[0] > 127 for x in range(_LPX_GW)] for y in range(_LPX_GH)]
+
+def _lpx_sprite(ch):
+    # Letra gruesa: cara con bandas y bisel, relieve de 3 px, contorno oscuro de 2 px y cursiva por filas.
+    m = _lpx_glifo(ch); S = set()
+    for y in range(_LPX_GH):
+        sh = int(round(_LPX_SHEAR * (_LPX_GH - 1 - y)))
+        for x in range(_LPX_GW):
+            if m[y][x]:
+                S.add((_LPX_OX + sh + x, _LPX_OY + y))
+    ys = [q[1] for q in S]; y0, y1 = min(ys), max(ys)
+    cap = [{(x + k, y + k) for (x, y) in S} for k in (1, 2, 3)]
+    full = set(S)
+    for c in cap:
+        full |= c
+    d1 = {(x + i, y + j) for (x, y) in full for i in (-1, 0, 1) for j in (-1, 0, 1)}
+    d2 = {(x + i, y + j) for (x, y) in d1 for i in (-1, 0, 1) for j in (-1, 0, 1)}
+    spr = pygame.Surface((_LPX_SW, _LPX_SH), pygame.SRCALPHA)
+    def poner(x, y, col):
+        if 0 <= x < _LPX_SW and 0 <= y < _LPX_SH:
+            spr.set_at((x, y), col + (255,))
+    for (x, y) in d2:
+        poner(x, y, (34, 13, 5))
+    for k, col in ((3, (100, 40, 6)), (2, (140, 58, 8)), (1, (176, 78, 10))):
+        for (x, y) in cap[k - 1]:
+            poner(x, y, col)
+    for (x, y) in S:
+        col = _LPX_BANDAS[int(min(0.999, (y - y0) / float(max(1, y1 - y0))) * len(_LPX_BANDAS))]
+        if ((x, y + 1) not in S) or ((x, y + 2) not in S) or ((x + 1, y) not in S) or ((x + 2, y) not in S):
+            col = (214, 92, 10)
+        if ((x, y - 1) not in S) or ((x, y - 2) not in S) or ((x - 1, y) not in S) or ((x - 2, y) not in S):
+            col = (255, 250, 200)
+        poner(x, y, col)
+    return spr
+
+def _lpx_datos(w, h):
+    if not _LPX_SPR:
+        _LPX_SPR.extend(_lpx_sprite(c) for c in "TOUKEN")
+    p = max(2, int(round(w / 256.0)))
+    LW, LH = w // p, h // p
+    X0 = (LW - (5 * _LPX_STRIDE + _LPX_GW)) // 2
+    YG = int(LH * 0.40) + _LPX_GH // 2 + 1
+    sil = pygame.Surface((LW, LH), pygame.SRCALPHA)
+    for i, s in enumerate(_LPX_SPR):
+        ms = pygame.mask.from_surface(s).to_surface(setcolor=(255, 255, 255, 255), unsetcolor=(0, 0, 0, 0))
+        sil.blit(ms, (X0 + i * _LPX_STRIDE - _LPX_OX, YG - (_LPX_OY + _LPX_GH - 1)))
+    veil = pygame.Surface((w, h)); veil.fill((4, 6, 14))
+    tinte = pygame.Surface((w, h)); tinte.fill((255, 70, 10))
+    velo = pygame.Surface((w, h)); velo.fill((6, 5, 12))
+    return dict(p=p, LW=LW, LH=LH, X0=X0, YG=YG, sil=sil, veil=veil, tinte=tinte, velo=velo,
+                lay=pygame.Surface((LW, LH), pygame.SRCALPHA), band=pygame.Surface((LW, LH), pygame.SRCALPHA))
+
+def _lpx_estela(lay, cx, ytop, n, alto, semilla):
+    import random
+    r = random.Random(semilla * 7 + 1)
+    for i in range(n):
+        x = cx - 13 + i * 5 + r.randint(-1, 1)
+        for k in range(alto):
+            lay.fill((255, 176, 34, int(50 + 205 * (k / float(alto)) ** 1.2)), (x, ytop - alto + k, 2, 1))
+
+def _lpx_salpicadura(lay, cx, yb, u):
+    a = 1.0 - u
+    ancho = int(36 * (0.5 + 0.5 * a))
+    pygame.draw.ellipse(lay, (255, 190, 40, 255), (cx - ancho, yb - 3, 2 * ancho, 6))
+    pygame.draw.ellipse(lay, (255, 240, 150, 255), (cx - ancho * 3 // 5, yb - 2, ancho * 6 // 5, 4))
+    for dx, hh in ((-34, 9), (-26, 15), (-17, 9), (17, 9), (26, 15), (34, 9)):
+        hh = int(hh * a * 1.2)
+        if hh < 2:
+            continue
+        x = int(dx * (1 + 0.35 * u))
+        pygame.draw.polygon(lay, (255, 214, 60, 255), [(cx + x - 3, yb), (cx + int(x * 1.18), yb - hh), (cx + x + 3, yb)])
+    if a > 0.2:
+        for dx, dy in ((-40, -9), (-30, -18), (31, -17), (41, -8)):
+            lay.fill((255, 232, 110, 255), (cx + dx + int(dx * 0.3 * u), yb + dy - int(8 * u), 2, 2))
+
+def _lpx_polvo(lay, cx, yb, u, lado):
+    a = 1.0 - u
+    if a < 0.15:
+        return
+    ox, oy = int(lado * u * 14), -int(u * 6)
+    nube = ((-6, -3, 6), (2, -7, 7), (8, -2, 5), (-1, 0, 5))
+    for dx, dy, r in nube:
+        pygame.draw.circle(lay, (200, 140, 70, 255), (cx + dx + ox, yb + dy + oy), max(2, int(r * (0.6 + 0.4 * a))) + 1)
+    for dx, dy, r in nube:
+        r = max(2, int(r * (0.6 + 0.4 * a)))
+        pygame.draw.circle(lay, (246, 206, 140, 255), (cx + dx + ox, yb + dy + oy), r)
+        pygame.draw.circle(lay, (255, 234, 182, 255), (cx + dx + ox - r // 3, yb + dy + oy - r // 3), max(1, r // 3))
+
+def _lpx_cruz(lay, x, y, r):
+    c = (255, 250, 210, 255)
+    lay.fill(c, (x - r, y, 2 * r + 1, 1)); lay.fill(c, (x, y - r, 1, 2 * r + 1)); lay.fill(c, (x - 1, y - 1, 3, 3))
+
+def _lpx_llamas(lay, t, y0, hmin, hmax, semilla, paso, LW):
+    import math, random
+    r = random.Random(semilla)
+    capas = (((150, 28, 8), 1.0), ((226, 70, 12), 0.82), ((255, 150, 22), 0.62), ((255, 224, 90), 0.40))
+    for x in range(-4, LW + 4, paso):
+        base = r.randint(hmin, hmax); ph = r.uniform(0, 6)
+        hh0 = base * (0.8 + 0.2 * math.sin(t / 140.0 + ph))
+        if hh0 < 6:
+            continue
+        for col, s in capas:
+            hh = int(hh0 * s); ww0 = int(paso * s * 0.95) + 2
+            for k in range(0, hh, 3):
+                ww = max(1, int(ww0 * (1 - k / float(hh)) ** 0.6)); sw = int(2 * math.sin(k / 5.0 + ph + t / 200.0))
+                lay.fill(col + (255,), (x - ww // 2 + sw, y0 - k - 3, ww, 3))
+
 def dibujar_logo(pantalla, t):
+    # Logo en pixel art grueso, en secuencia: una letra cae por golpe (0,45 s + 0,4 s cada una) con estela,
+    # se aplasta al tocar el suelo y suelta polvo; golpe a los 3,3 s con rayos y onda en el suelo;
+    # luego brillo y bosque en llamas hasta el fundido. Misma sincronia con intro_logo.wav.
+    import math
+    if os.environ.get("LOGO_ANTIGUO"):
+        return _dibujar_logo_3d_anterior(pantalla, t)
+    w, h = pantalla.get_size()
+    d = _LPX.get((w, h))
+    if d is None:
+        d = _LPX[(w, h)] = _lpx_datos(w, h)
+    p, LW, LH, X0, YG, lay = d["p"], d["LW"], d["LH"], d["X0"], d["YG"], d["lay"]
+    GW, GH, ST, SW, SH, OX, OY = _LPX_GW, _LPX_GH, _LPX_STRIDE, _LPX_SW, _LPX_SH, _LPX_OX, _LPX_OY
+    T0, PASO, VUELO, T_GOLPE = 450, 400, 380, 3300
+    ytop = YG - (OY + GH - 1)
+    cxl, cyl = X0 + (5 * ST + GW) // 2, YG - GH // 2
+    _dibujar_fondo_chaco(pantalla, t)
+    av = 255 - 165 * min(1.0, t / 400.0) if t < 2700 else 90 - 70 * min(1.0, (t - 2700) / 900.0)
+    d["veil"].set_alpha(int(av)); pantalla.blit(d["veil"], (0, 0))
+    kf = max(0.0, min(1.0, (t - 3250) / 700.0))
+    if kf > 0:
+        d["tinte"].set_alpha(int(105 * kf * (0.85 + 0.15 * math.sin(t / 150.0)))); pantalla.blit(d["tinte"], (0, 0))
+    lay.fill((0, 0, 0, 0))
+    tb = t - T_GOLPE
+    if kf > 0.12:
+        _lpx_llamas(lay, t, YG + 4, int(18 * kf), int(44 * kf) + 1, 5, 8, LW)
+    if 0 <= tb < 900:
+        a = 1.0 - tb / 900.0
+        for k in range(17):
+            a0 = math.pi + k * math.pi / 16.0 - 0.05; a1 = a0 + 0.10; R = 105
+            pygame.draw.polygon(lay, (255, 190, 40, int(185 * a)), [(cxl, cyl), (cxl + math.cos(a0) * R, cyl + math.sin(a0) * R * 0.62),
+                                                                      (cxl + math.cos(a1) * R, cyl + math.sin(a1) * R * 0.62)])
+    for i in range(6):
+        t_imp = T0 + i * PASO
+        pp = (t - (t_imp - VUELO)) / float(VUELO)
+        if pp <= 0:
+            continue
+        spr = _LPX_SPR[i]; x = X0 + i * ST - OX; cx = x + SW // 2 - 4
+        if pp < 1.0:                                   # cae acelerando, con estela cada vez mas larga
+            y = int(ytop - (1.0 - pp * pp) * (YG + 24))
+            _lpx_estela(lay, cx, y - 2, 6, 8 + int(16 * pp), i)
+            lay.blit(spr, (x, y))
+            continue
+        dt = t - t_imp
+        if dt < 380:
+            u = dt / 380.0
+            _lpx_polvo(lay, cx - 26, YG + 1, u, -1); _lpx_polvo(lay, cx + 26, YG + 1, u, 1)
+            _lpx_salpicadura(lay, cx, YG + 2, u)
+        if dt < 140:                                   # se aplasta al tocar el suelo
+            u = dt / 140.0; sxs, sys_ = 1 + 0.14 * (1 - u), 1 - 0.16 * (1 - u)
+            nw, nh = int(SW * sxs), int(SH * sys_)
+            lay.blit(pygame.transform.scale(spr, (nw, nh)), (x - (nw - SW) // 2, YG - int((OY + GH - 1) * sys_)))
+        else:
+            by = -int(4 * math.sin(math.pi * (dt - 140) / 180.0) * (1 - (dt - 140) / 180.0)) if dt < 320 else 0
+            lay.blit(spr, (x, ytop + by))
+    if kf > 0.12:
+        _lpx_llamas(lay, t, YG + 15, int(6 * kf), int(16 * kf) + 1, 8, 10, LW)
+        for i in range(60):
+            vel = 0.02 + (i * 37 % 10) / 300.0; ciclo = LH * 0.95
+            yy = LH - ((t * vel + i * 13) % ciclo); xx = (i * 211) % LW + int(3 * math.sin(t / 400.0 + i))
+            lay.fill(((255, 130, 30, 255), (255, 190, 50, 255), (255, 230, 120, 255))[i % 3], (xx, int(yy), 2, 2))
+    if 0 <= tb < 700:
+        k = tb / 700.0; rx = int(24 + 100 * k); al = int(255 * (1 - k)); ry = max(2, rx // 9)
+        pygame.draw.ellipse(lay, (255, 214, 90, al), (cxl - rx, YG + 10 - ry, 2 * rx, 2 * ry), 2)
+        pygame.draw.ellipse(lay, (255, 238, 150, al), (cxl - rx * 72 // 100, YG + 10 - ry * 6 // 10, rx * 144 // 100, ry * 12 // 10), 1)
+    if 0 <= tb < 500:
+        _lpx_cruz(lay, cxl + 108, ytop - 4, 5); _lpx_cruz(lay, cxl - 110, ytop + 6, 4)
+    if 0 <= tb < 140:
+        v = int(60 * (1 - tb / 140.0)); lay.fill((v, v, v // 2, 0), special_flags=pygame.BLEND_RGB_ADD)
+    if t >= 3500:                                      # barrido de brillo solo sobre las letras
+        ks = ((t - 3500) % 1100) / 700.0
+        if 0.0 <= ks <= 1.0:
+            xc = int(X0 - 20 + ks * (5 * ST + GW + 40)); band = d["band"]; band.fill((0, 0, 0, 0))
+            pygame.draw.polygon(band, (255, 252, 205, 230), [(xc + 12, ytop - 2), (xc + 18, ytop - 2), (xc - 12, YG + 4), (xc - 18, YG + 4)])
+            band.blit(d["sil"], (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+            lay.blit(band, (0, 0))
+    big = pygame.transform.scale(lay, (LW * p, LH * p))
+    shx = shy = 0
+    if 0 <= tb < 300:
+        amp = int(2 * (1 - tb / 300.0)) * p
+        shx = amp * (1 if (t // 16) % 2 else -1); shy = (amp // 2) * (1 if (t // 23) % 2 else -1)
+    pantalla.blit(big, ((w - LW * p) // 2 + shx, (h - LH * p) // 2 + shy))
+    if t > LOGO_MS - 700:
+        d["velo"].set_alpha(int(255 * min(1.0, (t - (LOGO_MS - 700)) / 700.0)))
+        pantalla.blit(d["velo"], (0, 0))
+
+def _dibujar_logo_3d_anterior(pantalla, t):
     # Logo 3D en secuencia: una letra por golpe (0,45 s + 0,4 s cada una), se juntan a los 2,7 s,
     # golpe a los 3,3 s y el bosque se incendia hasta el fundido. Sincronizado con intro_logo.wav.
     import math
