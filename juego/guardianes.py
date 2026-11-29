@@ -1273,7 +1273,7 @@ CUADERNO = [
                          "Llévalo al refugio (zona verde) para ponerlo a salvo."]),
         ("Rastreo animal (X)", ["Marca los animales que hay cerca de la veterinaria.",
                                 "Recuperación: 10 s."]),
-        ("Señal de auxilio (Q)", ["Marca los animales aislados.",
+        ("Señal de auxilio (Q)", ["Marca los animales en peligro (a 8 celdas o menos del fuego).",
                                   "Recuperación: 12 s."]),
         ("Apoyo al bombero (F)", ["Si la veterinaria está a 2 celdas o menos, le da +2 de agua y +15 de vida.",
                                   "Recuperación: 15 s."]),
@@ -3676,12 +3676,12 @@ def habilidad(est, tecla, desde_ia=False):
         if estado_hab(est, "t_senal", CD_SENAL_MS) != "listo":
             est["msg"] = "Señal de auxilio en recuperación"; return
         sts = estados_fauna(est)
-        pos = [(a[0], a[1]) for a, st in zip(est["animales"], sts) if st == "aislado"]
+        pos = [(a[0], a[1]) for a, st in zip(est["animales"], sts) if st in ("herido", "aislado", "asustado")]
         est["t_senal"] = ahora
         _marcar(est, pos, (255, 230, 60), 6000)
         fx_nuevo(est, "onda", vx, vy, 1200, (255, 230, 60), 14)
         sonar("hab_senal")
-        est["msg"] = (f"Señal de auxilio: {len(pos)} animales aislados marcados" if len(pos) != 1 else "Señal de auxilio: 1 animal aislado marcado") if pos else "Señal de auxilio: sin animales aislados"
+        est["msg"] = (f"Señal de auxilio: {len(pos)} animales en peligro marcados" if len(pos) != 1 else "Señal de auxilio: 1 animal en peligro marcado") if pos else "Señal de auxilio: ningún animal en peligro"
     elif tecla == pygame.K_h:
         if estado_hab(est, "t_prot", CD_PROT_MS) != "listo":
             est["msg"] = "Protección térmica en recuperación"; return
