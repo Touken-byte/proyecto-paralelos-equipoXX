@@ -3659,6 +3659,210 @@ def _marcar(est, celdas, color, dur):
     fin = pygame.time.get_ticks() + dur
     est.setdefault("marcas", []).extend((x, y, color, fin) for x, y in celdas)
 
+# ---- Equipo del bombero: mochila de agua (clic der.) y manguera (G). Solo visual ----
+import math as _math
+_EQ_OX, _EQ_OY, _EQ_W, _EQ_H = 24, 12, 81, 75      # lienzo del equipo (origen = esquina del sprite)
+_EQ_POSE = {"E": (1.0, 0.0), "NE": (0.8, -0.6), "SE": (0.8, 0.6)}
+_EQ_CACHE = {}
+_EQ = {"id": None, "eq": None, "pv": set()}
+_EQ_OUT, _EQ_HY, _EQ_HO, _EQ_HD, _EQ_HB = (14, 10, 20), (255, 206, 50), (232, 150, 24), (150, 22, 26), (255, 236, 130)
+_EQ_NG, _EQ_NL, _EQ_NS = (84, 82, 96), (186, 196, 236), (46, 44, 56)
+_EQ_PIEL, _EQ_PIEL2 = (252, 210, 176), (255, 228, 198)
+_EQ_AZ, _EQ_AZK, _EQ_AZP, _EQ_VENT = (30, 112, 236), (130, 195, 255), (20, 76, 196), (24, 34, 60)
+_EQ_CORREA, _EQ_CORREA2 = (46, 66, 120), (90, 120, 190)
+_EQ_WH, _EQ_WL, _EQ_WM, _EQ_WD, _EQ_CY = (235, 238, 252), (130, 195, 255), (62, 152, 255), (20, 76, 196), (130, 235, 255)
+
+
+def _eq_capas(tipo, pose, nivel, izq):
+    """Capas (atras, frente) del equipo para una pose; se dibujan una vez y se cachean."""
+    clave = (tipo, pose, nivel, izq)
+    if clave in _EQ_CACHE:
+        return _EQ_CACHE[clave]
+    atras = pygame.Surface((_EQ_W, _EQ_H), pygame.SRCALPHA)
+    frente = pygame.Surface((_EQ_W, _EQ_H), pygame.SRCALPHA)
+
+    def blk(s, x, y, w, h, col):
+        s.fill(col, (int(round(x)) + _EQ_OX, int(round(y)) + _EQ_OY, w, h))
+
+    def pts(p0, p1):
+        n = int(max(abs(p1[0] - p0[0]), abs(p1[1] - p0[1]))) + 1
+        return [(p0[0] + (p1[0] - p0[0]) * i / max(1, n - 1), p0[1] + (p1[1] - p0[1]) * i / max(1, n - 1)) for i in range(n)]
+
+    def poly(path):
+        o = []
+        for a, b in zip(path, path[1:]):
+            o += pts(a, b)
+        return o
+
+    def tubo(path, w):
+        P = poly(path)
+        for x, y in P:
+            blk(frente, x - w // 2 - 1, y - w // 2 - 1, w + 2, w + 2, _EQ_OUT)
+        for x, y in P:
+            blk(frente, x - w // 2, y - w // 2, w, w, _EQ_HY)
+        for x, y in P:
+            blk(frente, x, y - w // 2, 1, 1, _EQ_HB)
+        for i, (x, y) in enumerate(P):
+            if i % 6 == 3:
+                blk(frente, x - 1, y - 1, 3, 3, _EQ_HO)
+
+    def lanza(p0, p1, g):
+        for x, y in pts(p0, p1):
+            blk(frente, x - g // 2 - 1, y - g // 2 - 1, g + 2, g + 2, _EQ_OUT)
+        for x, y in pts(p0, p1):
+            blk(frente, x - g // 2, y - g // 2, g, g, _EQ_NG)
+        for x, y in pts((p0[0], p0[1] - 1), (p1[0], p1[1] - 1)):
+            blk(frente, x, y, 1, 1, _EQ_NL)
+
+    def manos(gx, gy):
+        hx, hy = 8, 42
+        blk(frente, gx - 3, gy - 3, 6, 6, _EQ_OUT); blk(frente, gx - 2, gy - 2, 4, 4, _EQ_PIEL); blk(frente, gx - 2, gy - 2, 1, 1, _EQ_PIEL2)
+        blk(frente, hx - 3, hy - 3, 6, 6, _EQ_OUT); blk(frente, hx - 2, hy - 2, 4, 4, _EQ_PIEL); blk(frente, hx - 2, hy - 2, 1, 1, _EQ_PIEL2)
+
+    v = _EQ_POSE[pose]; gx, gy = 25, 41
+    if tipo == "mochila":
+        x0, x1, y0, y1 = 1, 31, 33, 47
+        blk(atras, x0 + 2, y0, x1 - x0 - 3, y1 - y0 + 1, _EQ_OUT); blk(atras, x0, y0 + 2, x1 - x0 + 1, y1 - y0 - 3, _EQ_OUT)
+        blk(atras, x0 + 3, y0 + 1, x1 - x0 - 5, y1 - y0 - 1, _EQ_AZ); blk(atras, x0 + 1, y0 + 3, x1 - x0 - 1, y1 - y0 - 5, _EQ_AZ)
+        blk(atras, x0 + 3, y0 + 1, x1 - x0 - 5, 2, _EQ_AZK); blk(atras, x0 + 3, y1 - 2, x1 - x0 - 5, 2, _EQ_AZP)
+        blk(atras, x0 + 1, y0 + 4, 2, 5, _EQ_AZK)
+        blk(atras, 27, 36, 5, 10, _EQ_OUT); blk(atras, 28, 37, 3, 8, _EQ_VENT)       # ventanilla de nivel
+        if nivel > 0:
+            blk(atras, 28, 45 - nivel, 3, nivel, _EQ_WL); blk(atras, 28, 45 - nivel, 1, 1, _EQ_WH)
+        for xx in (10, 22):                                                           # correas
+            blk(frente, xx - 1, 33, 4, 11, _EQ_OUT); blk(frente, xx, 33, 2, 10, _EQ_CORREA); blk(frente, xx, 33, 1, 1, _EQ_CORREA2)
+            blk(frente, xx - 1, 41, 4, 3, _EQ_OUT); blk(frente, xx, 42, 2, 1, _EQ_HY)
+        tubo([(31, 36), (33, 41), (30, 45), (28, 43), (gx, gy)], 2)
+        tx, ty = gx + v[0] * 13, gy + v[1] * 13
+        lanza((gx, gy), (tx, ty), 2)
+        ex, ey = tx + v[0] * 2, ty + v[1] * 2
+        blk(frente, ex - 1, ey - 1, 3, 3, _EQ_OUT); blk(frente, ex, ey, 1, 1, (255, 120, 60))
+        manos(gx, gy)
+    else:
+        cx, cy = 4, 43                                                                # carrete en la cadera
+        for r_, c_ in ((6, _EQ_OUT), (5, _EQ_HD), (4, _EQ_HY), (3, _EQ_HO), (2, _EQ_HY), (1, _EQ_OUT)):
+            for j in range(-r_, r_ + 1):
+                for i in range(-r_, r_ + 1):
+                    if i * i + j * j <= r_ * r_ + 1:
+                        blk(frente, cx + i, cy + j, 1, 1, c_)
+        blk(frente, cx - 2, cy - 3, 1, 1, _EQ_HB); blk(frente, cx - 3, cy - 2, 1, 1, _EQ_HB)
+        tubo([(8, 44), (14, 46), (21, 45), (gx, gy)], 3)
+        tx, ty = gx + v[0] * 9, gy + v[1] * 9
+        lanza((gx, gy), (tx, ty), 3)
+        ex, ey = tx + v[0] * 2, ty + v[1] * 2
+        blk(frente, ex - 2, ey - 3, 5, 7, _EQ_OUT); blk(frente, ex - 1, ey - 2, 3, 5, _EQ_HY); blk(frente, ex - 1, ey - 2, 1, 1, _EQ_HB)
+        manos(gx, gy)
+    if izq:
+        atras = pygame.transform.flip(atras, True, False); frente = pygame.transform.flip(frente, True, False)
+    _EQ_CACHE[clave] = (atras, frente)
+    return _EQ_CACHE[clave]
+
+
+def equipo_activar(est, tipo, obj):
+    """Muestra el equipo ('G' o 'mochila') apuntando a las celdas obj."""
+    if not obj:
+        return
+    _equipo_est(est)
+    _EQ["eq"] = {"tipo": tipo, "t0": pygame.time.get_ticks(), "dur": 950 if tipo == "G" else 650, "obj": list(obj), "f": 0.0}
+    _EQ["pv"].update(obj)
+
+
+def _equipo_est(est):
+    if _EQ["id"] != id(est):
+        _EQ["id"] = id(est); _EQ["eq"] = None; _EQ["pv"] = set()
+
+
+def equipo_preparar(est, ahora):
+    """Detecta acciones APAGAR nuevas (clic derecho o IA) y devuelve el equipo activo o None."""
+    _equipo_est(est)
+    act = {(x, y) for t, x, y in est["pend"] if t == "APAGAR"}
+    nuevos = act - _EQ["pv"]
+    _EQ["pv"] = set(act)
+    if nuevos and not est.get("ver_eval") and not est.get("derrota"):
+        bx, by = est["bx"], est["by"]
+        c = min(nuevos, key=lambda p: (p[0] - bx) ** 2 + (p[1] - by) ** 2)
+        _EQ["eq"] = {"tipo": "mochila", "t0": ahora, "dur": 650, "obj": [c], "f": 0.0}
+    eq = _EQ["eq"]
+    if not eq:
+        return None
+    f = (ahora - eq["t0"]) / eq["dur"]
+    if f >= 1:
+        _EQ["eq"] = None
+        return None
+    eq["f"] = f
+    return eq
+
+
+def _eq_pose(eq, spx, spy):
+    tx = sum(x * CELDA + CELDA // 2 for x, y in eq["obj"]) / len(eq["obj"])
+    ty = sum(y * CELDA + CELDA // 2 for x, y in eq["obj"]) / len(eq["obj"])
+    dx, dy = tx - (spx + 16), ty - (spy + 41)
+    izq = dx < 0
+    a = _math.atan2(dy, abs(dx) or 0.001)
+    return izq, ("NE" if a < -0.4 else ("SE" if a > 0.4 else "E"))
+
+
+def _eq_punta(tipo, pose, izq, spx, spy):
+    v = _EQ_POSE[pose]; L = 17 if tipo == "mochila" else 14
+    lx, ly = 25 + v[0] * L, 41 + v[1] * L
+    if izq:
+        lx = 32 - lx
+    return spx + lx, spy + ly
+
+
+def equipo_dibujar(pantalla, eq, est, spx, spy, ahora, capa):
+    """capa: 'atras' (antes del sprite), 'frente' o 'agua' (despues del sprite)."""
+    tipo, f = eq["tipo"], eq["f"]
+    izq, pose = _eq_pose(eq, spx, spy)
+    if capa != "agua":
+        nivel = max(0, min(8, int(round(8 * est["agua"] / max(1, tanque_max())))))
+        atras, frente = _eq_capas(tipo, pose, nivel, izq)
+        a = 255 if 0.12 <= f <= 0.8 else int(255 * (f / 0.12 if f < 0.12 else (1 - f) / 0.2))
+        s = atras if capa == "atras" else frente
+        s.set_alpha(max(0, min(255, a)))
+        pantalla.blit(s, (spx - _EQ_OX, spy - _EQ_OY))
+        return
+    if f > 0.86:
+        return
+    p0 = _eq_punta(tipo, pose, izq, spx, spy)
+    vuelo = min(1.0, f / 0.28)
+    fino = tipo == "mochila"
+    for (x, y) in eq["obj"]:
+        p1 = (x * CELDA + CELDA // 2, y * CELDA + CELDA // 2)
+        d = _math.hypot(p1[0] - p0[0], p1[1] - p0[1]) or 1.0
+        if fino:                                                                      # punteria: linea punteada y mira
+            for i in range(1, int(d // 4)):
+                u = i * 4 / d
+                pantalla.set_at((int(p0[0] + (p1[0] - p0[0]) * u), int(p0[1] + (p1[1] - p0[1]) * u)), (255, 255, 255))
+            pygame.draw.circle(pantalla, (255, 255, 255), (int(p1[0]), int(p1[1])), 7, 1)
+            for k in (-2, -1, 1, 2):
+                pantalla.set_at((int(p1[0]) + k, int(p1[1])), (255, 255, 255)); pantalla.set_at((int(p1[0]), int(p1[1]) + k), (255, 255, 255))
+            pantalla.set_at((int(p1[0]), int(p1[1])), (255, 80, 80))
+        else:                                                                         # corchetes cian sobre cada foco
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    bx_, by_ = int(p1[0]) + sx * 7, int(p1[1]) + sy * 8
+                    for k in range(3):
+                        pantalla.set_at((bx_ - sx * k, by_), _EQ_CY); pantalla.set_at((bx_, by_ - sy * k), _EQ_CY)
+        arco = min(4.0, d * 0.08) if fino else min(12.0, d * 0.22)
+        n = 14 if fino else 18
+        for i in range(n):
+            u = (i / n + ahora * (0.004 if fino else 0.0035)) % 1.0
+            if u > vuelo:
+                continue
+            qx = p0[0] + (p1[0] - p0[0]) * u
+            qy = p0[1] + (p1[1] - p0[1]) * u - _math.sin(u * _math.pi) * arco
+            s = 2 if (fino or i % 3) else 3
+            pygame.draw.rect(pantalla, _EQ_WD, (int(qx) + 1, int(qy) + 1, s, s))
+            pygame.draw.rect(pantalla, _EQ_WH if i % 4 == 0 else (_EQ_WL if i % 2 else _EQ_WM), (int(qx), int(qy), s, s))
+        if f > 0.25:
+            g = min(1.0, (f - 0.25) / 0.5)
+            for k in range(8):
+                ang = k * _math.pi / 4 + ahora * 0.004
+                r = 3 + 8 * g * (0.6 + 0.4 * (k % 2))
+                pygame.draw.rect(pantalla, _EQ_WH if k % 2 else _EQ_WL, (int(p1[0] + _math.cos(ang) * r), int(p1[1] + _math.sin(ang) * r * 0.6), 2, 2))
+
+
 def habilidad(est, tecla, desde_ia=False):
     """G manguera, T torre (bombero); X rastreo, Q senal de auxilio (veterinaria)."""
     if est.get("ver_eval") or est.get("derrota"):
@@ -3692,7 +3896,7 @@ def habilidad(est, tecla, desde_ia=False):
         est["msg"] = f"Manguera: {len(cand)} focos apuntados"
         for x, y in cand:
             fx_nuevo(est, "agua", x, y, 600, (120, 200, 255), AGUA_GOTAS)
-            fx_nuevo(est, "chorro", x, y, 550, (150, 220, 255), (bx, by))
+        equipo_activar(est, "G", cand)
     elif tecla == pygame.K_t:
         if estado_hab(est, "t_torre", CD_TORRE_MS) != "listo":
             est["msg"] = "Torre en recuperación"; return
@@ -6695,8 +6899,15 @@ def main():
             _pie = int(_py * CELDA + CELDA)
             dibujar_halo(pantalla, _pcx, _pie, (255, 140, 40) if _k == "b" else (90, 220, 130))
             dibujar_sombra(pantalla, _pcx, _pie, int(_spr.get_width() * 0.9))
-            pantalla.blit(_spr, (int(_px * CELDA + CELDA // 2 - _spr.get_width() // 2),
-                                 int(_py * CELDA + CELDA - _spr.get_height() - _salto)))
+            _eq_x = int(_px * CELDA + CELDA // 2 - _spr.get_width() // 2)
+            _eq_y = int(_py * CELDA + CELDA - _spr.get_height() - _salto)
+            _eq_d = equipo_preparar(est, _t) if _k == "b" else None
+            if _eq_d:
+                equipo_dibujar(pantalla, _eq_d, est, _eq_x, _eq_y, _t, "atras")
+            pantalla.blit(_spr, (_eq_x, _eq_y))
+            if _eq_d:
+                equipo_dibujar(pantalla, _eq_d, est, _eq_x, _eq_y, _t, "frente")
+                equipo_dibujar(pantalla, _eq_d, est, _eq_x, _eq_y, _t, "agua")
         salvos = sum(1 for a in est["animales"] if a[2] == "salvo")
         for k_, (cx_, cy_) in (("b", (est["bx"], est["by"])), ("v", (est["vx"], est["vy"]))):
             frac_ = est["vida"][k_] / VIDA_MAX
