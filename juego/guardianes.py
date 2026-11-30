@@ -1260,10 +1260,10 @@ CUADERNO = [
                          "[contenido provisional: verificar con fuentes]"])]),
     ("Manual de emergencias", [
         ("Mochila de agua", ["Clic derecho apaga una celda en llamas.",
-                             "El tanque tiene 6 cargas y se recarga junto al río."]),
+                             "La mochila tiene su propio tanque de 6 cargas, aparte del de la manguera. Se recarga junto al río."]),
         ("Cortafuegos", ["Clic izquierdo crea una barrera que frena el avance del fuego.",
                          "Recuperación: 4 s."]),
-        ("Manguera de presión (G)", ["Apunta a varios focos cercanos a la vez y gasta una carga de agua por foco.",
+        ("Manguera de presión (G)", ["Apunta a varios focos cercanos a la vez y gasta una carga de su tanque propio (8) por foco. Se recarga junto al río.",
                                      "Recuperación: 8 s."]),
         ("Torre de vigilancia (T)", ["Marca los focos que hay alrededor del bombero.",
                                      "Recuperación: 15 s."]),
@@ -3072,6 +3072,12 @@ LIMITE_DESAFIO = 40          # Desafío: rondas máximas para cumplir la misión
 
 def tanque_max():
     return TANQUE_DESAFIO if MODO_ESP["id"] == "desafio" else TANQUE_BASE
+
+TANQUE_G_BASE = 8            # cargas de la manguera (tanque propio, aparte de la mochila)
+TANQUE_G_DESAFIO = 4         # Desafío: manguera reducida
+
+def tanque_g_max():
+    return TANQUE_G_DESAFIO if MODO_ESP["id"] == "desafio" else TANQUE_G_BASE
 CD_CORTAFUEGO_MS = 4000     # recuperacion entre cortafuegos
 RECARGA_MS = 1000           # 1 carga por segundo junto al rio
 RIO_DIST = 2                # celdas de distancia al agua para recargar
@@ -3092,7 +3098,10 @@ def apoyo(est, ahora, avisar=True):
         if avisar:
             est["msg"] = "Acércate al bombero para apoyarlo"
         return False
-    est["agua"] = min(tanque_max(), est["agua"] + 2)
+    if est["agua_g"] / max(1, tanque_g_max()) < est["agua"] / max(1, tanque_max()):
+        est["agua_g"] = min(tanque_g_max(), est["agua_g"] + 2)
+    else:
+        est["agua"] = min(tanque_max(), est["agua"] + 2)
     est["vida"]["b"] = min(VIDA_MAX, est["vida"]["b"] + 15)
     est["t_apoyo"] = ahora
     desbloquear(est, "manual:apoyo")
@@ -3664,7 +3673,7 @@ import math as _math
 _EQ_OX, _EQ_OY, _EQ_W, _EQ_H = 24, 12, 81, 75      # lienzo del equipo (origen = esquina del sprite)
 _EQ_POSE = {"E": (1.0, 0.0), "NE": (0.8, -0.6), "SE": (0.8, 0.6)}
 _EQ_CACHE = {}
-_EQ = {"id": None, "eq": None, "pv": set()}
+_EQ = {"id": None, "eq": None, "pv": set(), "g": set()}
 _EQ_OUT, _EQ_HY, _EQ_HO, _EQ_HD, _EQ_HB = (14, 10, 20), (255, 206, 50), (232, 150, 24), (150, 22, 26), (255, 236, 130)
 _EQ_NG, _EQ_NL, _EQ_NS = (84, 82, 96), (186, 196, 236), (46, 44, 56)
 _EQ_PIEL, _EQ_PIEL2 = (252, 210, 176), (255, 228, 198)
@@ -3765,11 +3774,13 @@ def equipo_activar(est, tipo, obj):
     _equipo_est(est)
     _EQ["eq"] = {"tipo": tipo, "t0": pygame.time.get_ticks(), "dur": 950 if tipo == "G" else 650, "obj": list(obj), "f": 0.0}
     _EQ["pv"].update(obj)
+    if tipo == "G":
+        _EQ["g"].update(obj)
 
 
 def _equipo_est(est):
     if _EQ["id"] != id(est):
-        _EQ["id"] = id(est); _EQ["eq"] = None; _EQ["pv"] = set()
+        _EQ["id"] = id(est); _EQ["eq"] = None; _EQ["pv"] = set(); _EQ["g"] = set()
 
 
 def equipo_preparar(est, ahora):
@@ -3778,6 +3789,7 @@ def equipo_preparar(est, ahora):
     act = {(x, y) for t, x, y in est["pend"] if t == "APAGAR"}
     nuevos = act - _EQ["pv"]
     _EQ["pv"] = set(act)
+    _EQ["g"] &= act
     if nuevos and not est.get("ver_eval") and not est.get("derrota"):
         bx, by = est["bx"], est["by"]
         c = min(nuevos, key=lambda p: (p[0] - bx) ** 2 + (p[1] - by) ** 2)
@@ -3878,19 +3890,19 @@ def habilidad(est, tecla, desde_ia=False):
     if tecla == pygame.K_g:
         if estado_hab(est, "t_mang", CD_MANGUERA_MS) != "listo":
             est["msg"] = "Manguera en recuperación"; return
-        if est["agua"] <= 0:
-            est["msg"] = "Tanque vacío: recárgalo junto al río"; return
+        if est["agua_g"] <= 0:
+            est["msg"] = "Manguera sin agua: recárgala junto al río"; return
         ya = {(x, y) for t, x, y in est["pend"] if t == "APAGAR"}
         cand = [(x, y) for y in range(max(0, by - MANGUERA_R), min(n, by + MANGUERA_R + 1))
                 for x in range(max(0, bx - MANGUERA_R), min(n, bx + MANGUERA_R + 1))
                 if estado[y * n + x] == 2 and (x - bx) ** 2 + (y - by) ** 2 <= MANGUERA_R ** 2
                 and (x, y) not in ya]
         cand.sort(key=lambda c: (c[0] - bx) ** 2 + (c[1] - by) ** 2)
-        cand = cand[:min(MANGUERA_MAX, est["agua"])]
+        cand = cand[:min(MANGUERA_MAX, est["agua_g"])]
         if not cand:
             est["msg"] = "Manguera: no hay focos al alcance"; return
         for x, y in cand:
-            est["pend"].append(("APAGAR", x, y)); est["agua"] -= 1
+            est["pend"].append(("APAGAR", x, y)); est["agua_g"] -= 1
         est["t_mang"] = ahora
         sonar("hab_manguera")
         est["msg"] = f"Manguera: {len(cand)} focos apuntados"
@@ -4586,7 +4598,7 @@ def ia_ordenar_focos(est, fuegos):
 def ia_hab_bombero(est, fuegos):
     """Manguera de la IA: solo si esta lista y hay suficientes focos a su alcance."""
     minimo = ia_param("mang_min")
-    if minimo is None or estado_hab(est, "t_mang", CD_MANGUERA_MS) != "listo" or est["agua"] < minimo:
+    if minimo is None or estado_hab(est, "t_mang", CD_MANGUERA_MS) != "listo" or est["agua_g"] < minimo:
         return False
     bx, by = est["bx"], est["by"]
     cerca = [f for f in fuegos if (f[0] - bx) ** 2 + (f[1] - by) ** 2 <= MANGUERA_R ** 2]
@@ -4696,7 +4708,7 @@ def ia_veterinaria(est, ahora):
     if est["ver_eval"] or est["tick"]["pausa"] or ahora - est.get("t_movv", 0) < 160:
         return
     est["t_movv"] = ahora
-    if est["agua"] <= ia_param("apoyo_agua") or est["vida"]["b"] < ia_param("apoyo_vida"):
+    if min(est["agua"], est["agua_g"]) <= ia_param("apoyo_agua") or est["vida"]["b"] < ia_param("apoyo_vida"):
         apoyo(est, ahora, avisar=False)
     ia_hab_vet(est)
     n, estado = est["n"], est["estado"]
@@ -4715,7 +4727,7 @@ def ia_veterinaria(est, ahora):
         metas = {(x, y) for x in range(rx, rx + rw) for y in range(ry, ry + rh)}
     if (MODO.get("dif") == "asistente" and est["carga"] is None
             and ahora - est["t_apoyo"] >= CD_APOYO_MS
-            and (est["agua"] <= ia_param("apoyo_agua") or est["vida"]["b"] < ia_param("apoyo_vida"))):
+            and (min(est["agua"], est["agua_g"]) <= ia_param("apoyo_agua") or est["vida"]["b"] < ia_param("apoyo_vida"))):
         metas = {(est["bx"] + dx, est["by"] + dy) for dy in (-1, 0, 1) for dx in (-1, 0, 1)}
     if not metas:
         return
@@ -6404,7 +6416,7 @@ def main():
         est["tick"] = dict(hilo=None, res=None, t_fin=pygame.time.get_ticks(), pausa=False)
         est["vida"] = {"b": VIDA_MAX, "v": VIDA_MAX}
         est["derrota"] = False; est["t_dano"] = 0
-        est["agua"] = tanque_max(); est["t_cf"] = -99999; est["t_rec"] = 0; est["t_apoyo"] = -99999
+        est["agua"] = tanque_max(); est["agua_g"] = tanque_g_max(); est["t_cf"] = -99999; est["t_rec"] = 0; est["t_apoyo"] = -99999
         est["dlg"] = nuevo_dialogo(); est["salon_ok"] = False
         est["marcas"] = []; est["tratados"] = set(); est["alerta_ref"] = False; est["t_dref"] = -99999; est["pendientes"] = set(); est["t_prot"] = -99999; est["t_prot_fin"] = 0; est["t_conoc"] = -99999; est["ficha_act"] = None
         dialogos_inicio(est)
@@ -6648,9 +6660,13 @@ def main():
                 elif e.key in (pygame.K_EQUALS, pygame.K_PLUS, pygame.K_KP_PLUS):
                     cambiar_volumen(0.1)
                 elif e.key == pygame.K_BACKSPACE and est["pend"]:
-                    t_, _, _ = est["pend"].pop()
+                    t_, _bk_x, _bk_y = est["pend"].pop()
                     if t_ == "APAGAR":
-                        est["agua"] = min(tanque_max(), est["agua"] + 1)
+                        if (_bk_x, _bk_y) in _EQ["g"]:
+                            _EQ["g"].discard((_bk_x, _bk_y))
+                            est["agua_g"] = min(tanque_g_max(), est["agua_g"] + 1)
+                        else:
+                            est["agua"] = min(tanque_max(), est["agua"] + 1)
                 elif e.key == pygame.K_f:
                     apoyo(est, pygame.time.get_ticks())
                 elif e.key == pygame.K_F9:
@@ -6800,11 +6816,15 @@ def main():
                 est["msg"] = "Animal a salvo" if nsalvos < len(est["animales"]) else "¡Todos los animales a salvo!"
                 decir(est, "v", "Uno menos en peligro. Lástima que el resto no lea instrucciones." if nsalvos < len(est["animales"]) else "Todos a salvo. Esta vez no hizo falta el sarcasmo.", "importante", "salvo")
 
-        if not est["ver_eval"] and not est["tick"]["pausa"] and est["agua"] < tanque_max() and ahora - est["t_rec"] >= RECARGA_MS:
+        if not est["ver_eval"] and not est["tick"]["pausa"] and (est["agua"] < tanque_max() or est["agua_g"] < tanque_g_max()) and ahora - est["t_rec"] >= RECARGA_MS:
             bx2, by2 = est["bx"], est["by"]
             if any(0 <= bx2 + dx < n and 0 <= by2 + dy < n and est["estado"][(by2 + dy) * n + bx2 + dx] == 5
                    for dy in range(-RIO_DIST, RIO_DIST + 1) for dx in range(-RIO_DIST, RIO_DIST + 1)):
-                est["agua"] += 1; est["t_rec"] = ahora
+                if est["agua"] < tanque_max():
+                    est["agua"] += 1
+                if est["agua_g"] < tanque_g_max():
+                    est["agua_g"] += 1
+                est["t_rec"] = ahora
         if not est["ver_eval"] and not est["tick"]["pausa"] and ahora - est["t_dano"] >= 600:
             est["t_dano"] = ahora
             rx0, ry0, rw0, rh0 = est["refugio"]
@@ -6939,7 +6959,7 @@ def main():
         dibujar_estrellas_vivo(pantalla, est, max(txt_v.get_width(), txt_m.get_width(), txt_a.get_width()) + 14)
         quemando, veg = est["estado"].count(2), est["estado"].count(1)
         linea1 = (f"Ronda {est['ronda']}  Paso {est['paso']}  En llamas {quemando}  "
-                  f"Bosque {veg * 100 // est['veg0']}%  Agua {est['agua']}/{tanque_max()}  "
+                  f"Bosque {veg * 100 // est['veg0']}%  Agua {est['agua']}/{tanque_max()}  Mang {est['agua_g']}/{tanque_g_max()}  "
                   f"Cortafuego {estado_cortafuego(est)}")
         eventos_periodicos(est, pantalla, fuente)
         try:   # fuego ambiente: suena en bucle mientras haya focos
