@@ -3639,7 +3639,7 @@ def dibujar_fx(pantalla, est):
             pygame.draw.rect(pantalla, col, (cx - 4, py - 1, 9, 3))
             pygame.draw.rect(pantalla, (230, 255, 235), (cx - 1, py - 4, 1, 3))
             pygame.draw.circle(pantalla, col, (cx, py), 8 + int(4 * f), 1)
-    if ahora < est.get("t_prot_fin", 0):
+    if False and ahora < est.get("t_prot_fin", 0):   # sustituido por el aura de equipo_termico_dibujar
         p = est.get("vis", {}).get("b")
         if p:
             cx, cy = int(p[0] * CELDA + CELDA // 2), int(p[1] * CELDA + CELDA // 2)
@@ -3668,22 +3668,39 @@ def _marcar(est, celdas, color, dur):
     fin = pygame.time.get_ticks() + dur
     est.setdefault("marcas", []).extend((x, y, color, fin) for x, y in celdas)
 
-# ---- Equipo del bombero: mochila de agua (clic der.) y manguera (G). Solo visual ----
+# ---- Equipo del bombero: mochila (clic der.), manguera (G), pulaski (cortafuegos), torre (T), traje termico (H). Solo visual ----
 import math as _math
-_EQ_OX, _EQ_OY, _EQ_W, _EQ_H = 24, 12, 81, 75      # lienzo del equipo (origen = esquina del sprite)
+EQ_TORRE_ESTILO = "torre"        # "torre" (mini torre vigia) o "radio"
+_EQ_OX, _EQ_OY, _EQ_W, _EQ_H = 24, 12, 81, 75      # lienzo mochila/manguera (origen = esquina del sprite)
+_EX_OX, _EX_OY, _EX_W, _EX_H = 40, 20, 113, 95     # lienzo ancho: pulaski, torre, radio
 _EQ_POSE = {"E": (1.0, 0.0), "NE": (0.8, -0.6), "SE": (0.8, 0.6)}
+_EQ_DUR = {"G": 950, "mochila": 650, "cf": 600, "torre": 1500}
 _EQ_CACHE = {}
-_EQ = {"id": None, "eq": None, "pv": set(), "g": set()}
+_EQ = {"id": None, "eq": None, "pv": set(), "g": set(), "pc": set()}
 _EQ_OUT, _EQ_HY, _EQ_HO, _EQ_HD, _EQ_HB = (14, 10, 20), (255, 206, 50), (232, 150, 24), (150, 22, 26), (255, 236, 130)
 _EQ_NG, _EQ_NL, _EQ_NS = (84, 82, 96), (186, 196, 236), (46, 44, 56)
 _EQ_PIEL, _EQ_PIEL2 = (252, 210, 176), (255, 228, 198)
 _EQ_AZ, _EQ_AZK, _EQ_AZP, _EQ_VENT = (30, 112, 236), (130, 195, 255), (20, 76, 196), (24, 34, 60)
 _EQ_CORREA, _EQ_CORREA2 = (46, 66, 120), (90, 120, 190)
 _EQ_WH, _EQ_WL, _EQ_WM, _EQ_WD, _EQ_CY = (235, 238, 252), (130, 195, 255), (62, 152, 255), (20, 76, 196), (130, 235, 255)
+_EQ_MAD, _EQ_MAD2 = (176, 124, 84), (110, 72, 44)
+_EQ_TIERRA = ((150, 105, 80), (110, 76, 56), (190, 140, 100))
+_EQ_ORG, _EQ_ORO = (255, 140, 0), (255, 220, 80)
+_EQ_LLAMA = ["...o..", "..oo..", ".ooyo.", ".oyyo.", "ooyyoo", "oyyyyo", "oyyyyo", ".oooo."]
+
+
+def _eq_pincel(s, ox, oy):
+    def blk(x, y, w, h, col):
+        s.fill(col, (int(round(x)) + ox, int(round(y)) + oy, w, h))
+
+    def pts(p0, p1):
+        n = int(max(abs(p1[0] - p0[0]), abs(p1[1] - p0[1]))) + 1
+        return [(p0[0] + (p1[0] - p0[0]) * i / max(1, n - 1), p0[1] + (p1[1] - p0[1]) * i / max(1, n - 1)) for i in range(n)]
+    return blk, pts
 
 
 def _eq_capas(tipo, pose, nivel, izq):
-    """Capas (atras, frente) del equipo para una pose; se dibujan una vez y se cachean."""
+    """Capas (atras, frente) de la mochila o la manguera; se dibujan una vez y se cachean."""
     clave = (tipo, pose, nivel, izq)
     if clave in _EQ_CACHE:
         return _EQ_CACHE[clave]
@@ -3767,12 +3784,58 @@ def _eq_capas(tipo, pose, nivel, izq):
     return _EQ_CACHE[clave]
 
 
+def _eq_extra_capa(clave):
+    """Capas del lienzo ancho: ('pulaski', pose, izq), ('torre',) o ('radio',). Devuelve (atras, frente)."""
+    if clave in _EQ_CACHE:
+        return _EQ_CACHE[clave]
+    atras = pygame.Surface((_EX_W, _EX_H), pygame.SRCALPHA)
+    frente = pygame.Surface((_EX_W, _EX_H), pygame.SRCALPHA)
+    blk_a, _ = _eq_pincel(atras, _EX_OX, _EX_OY)
+    blk, pts = _eq_pincel(frente, _EX_OX, _EX_OY)
+
+    def mano(x, y):
+        blk(x - 3, y - 3, 6, 6, _EQ_OUT); blk(x - 2, y - 2, 4, 4, _EQ_PIEL); blk(x - 2, y - 2, 1, 1, _EQ_PIEL2)
+    if clave[0] == "pulaski":
+        pose = clave[1]; gx, gy = 25, 41
+        p1, hx, hy = ((36, 13), 36, 12) if pose == "alto" else ((35, 52), 36, 54)
+        P = pts((gx, gy), p1)
+        for x, y in P:
+            blk(x - 2, y - 2, 5, 5, _EQ_OUT)
+        for x, y in P:
+            blk(x - 1, y - 1, 3, 3, _EQ_MAD)
+        for x, y in P:
+            blk(x + 1, y, 1, 1, _EQ_MAD2)
+        blk(hx - 5, hy - 3, 11, 6, _EQ_OUT); blk(hx - 4, hy - 2, 9, 4, _EQ_NG); blk(hx - 4, hy - 2, 9, 1, _EQ_NL); blk(hx + 3, hy - 2, 2, 4, _EQ_NS)
+        mano(gx, gy); mano(8, 42)
+    elif clave[0] == "torre":
+        tx = -27
+        for lx in (tx, tx + 16):
+            blk_a(lx, 16, 2, 36, _EQ_OUT); blk_a(lx, 16, 1, 36, _EQ_MAD)
+        for yy in (30, 42):
+            blk_a(tx, yy, 18, 2, _EQ_OUT); blk_a(tx + 1, yy, 16, 1, _EQ_MAD)
+        for k in range(10):
+            blk_a(tx + 2 + k, 30 + k, 1, 1, _EQ_MAD2); blk_a(tx + 16 - k, 30 + k, 1, 1, _EQ_MAD2)
+        blk_a(tx - 3, 8, 24, 9, _EQ_OUT); blk_a(tx - 2, 9, 22, 7, _EQ_MAD); blk_a(tx + 1, 11, 16, 3, (120, 200, 255)); blk_a(tx + 1, 11, 16, 1, (235, 245, 255))
+        blk_a(tx - 5, 3, 28, 6, _EQ_OUT); blk_a(tx - 4, 4, 26, 4, (200, 40, 40)); blk_a(tx - 4, 4, 26, 1, (240, 96, 76))
+        blk_a(tx + 8, -8, 1, 12, _EQ_OUT); blk_a(tx + 9, -8, 6, 4, _EQ_ORG); blk_a(tx + 9, -8, 6, 1, _EQ_ORO)
+    elif clave[0] == "radio":
+        x, y = 27, 33
+        blk(x + 1, y - 9, 1, 9, _EQ_OUT); blk(x + 1, y - 9, 1, 1, (255, 120, 60))
+        blk(x - 2, y - 1, 7, 11, _EQ_OUT); blk(x - 1, y, 5, 9, _EQ_NS); blk(x, y + 1, 3, 2, (90, 230, 120))
+        blk(x, y + 5, 3, 1, _EQ_NG); blk(x, y + 7, 3, 1, _EQ_NG)
+        mano(25, 41)
+    if clave[0] == "pulaski" and clave[2]:
+        atras = pygame.transform.flip(atras, True, False); frente = pygame.transform.flip(frente, True, False)
+    _EQ_CACHE[clave] = (atras, frente)
+    return _EQ_CACHE[clave]
+
+
 def equipo_activar(est, tipo, obj):
-    """Muestra el equipo ('G' o 'mochila') apuntando a las celdas obj."""
+    """Muestra el equipo ('G', 'mochila', 'cf' o 'torre') con las celdas obj como objetivo."""
     if not obj:
         return
     _equipo_est(est)
-    _EQ["eq"] = {"tipo": tipo, "t0": pygame.time.get_ticks(), "dur": 950 if tipo == "G" else 650, "obj": list(obj), "f": 0.0}
+    _EQ["eq"] = {"tipo": tipo, "t0": pygame.time.get_ticks(), "dur": _EQ_DUR.get(tipo, 650), "obj": list(obj), "f": 0.0}
     _EQ["pv"].update(obj)
     if tipo == "G":
         _EQ["g"].update(obj)
@@ -3780,20 +3843,27 @@ def equipo_activar(est, tipo, obj):
 
 def _equipo_est(est):
     if _EQ["id"] != id(est):
-        _EQ["id"] = id(est); _EQ["eq"] = None; _EQ["pv"] = set(); _EQ["g"] = set()
+        _EQ["id"] = id(est); _EQ["eq"] = None; _EQ["pv"] = set(); _EQ["g"] = set(); _EQ["pc"] = set()
 
 
 def equipo_preparar(est, ahora):
-    """Detecta acciones APAGAR nuevas (clic derecho o IA) y devuelve el equipo activo o None."""
+    """Detecta acciones nuevas (APAGAR o CORTAFUEGO, del jugador o la IA) y devuelve el equipo activo o None."""
     _equipo_est(est)
     act = {(x, y) for t, x, y in est["pend"] if t == "APAGAR"}
     nuevos = act - _EQ["pv"]
     _EQ["pv"] = set(act)
     _EQ["g"] &= act
-    if nuevos and not est.get("ver_eval") and not est.get("derrota"):
-        bx, by = est["bx"], est["by"]
+    actc = {(x, y) for t, x, y in est["pend"] if t == "CORTAFUEGO"}
+    nuevoc = actc - _EQ["pc"]
+    _EQ["pc"] = set(actc)
+    libre = not est.get("ver_eval") and not est.get("derrota")
+    bx, by = est["bx"], est["by"]
+    if nuevos and libre:
         c = min(nuevos, key=lambda p: (p[0] - bx) ** 2 + (p[1] - by) ** 2)
-        _EQ["eq"] = {"tipo": "mochila", "t0": ahora, "dur": 650, "obj": [c], "f": 0.0}
+        _EQ["eq"] = {"tipo": "mochila", "t0": ahora, "dur": _EQ_DUR["mochila"], "obj": [c], "f": 0.0}
+    if nuevoc and libre:
+        c = min(nuevoc, key=lambda p: (p[0] - bx) ** 2 + (p[1] - by) ** 2)
+        _EQ["eq"] = {"tipo": "cf", "t0": ahora, "dur": _EQ_DUR["cf"], "obj": [c], "f": 0.0}
     eq = _EQ["eq"]
     if not eq:
         return None
@@ -3822,16 +3892,61 @@ def _eq_punta(tipo, pose, izq, spx, spy):
     return spx + lx, spy + ly
 
 
+def _eq_alfa(f):
+    return 255 if 0.12 <= f <= 0.8 else int(255 * (f / 0.12 if f < 0.12 else (1 - f) / 0.2))
+
+
+def _eq_extra(pantalla, eq, est, spx, spy, ahora, capa):
+    """Pulaski (cortafuegos) y torre de vigilancia / radio (T)."""
+    tipo, f = eq["tipo"], eq["f"]
+    a = max(0, min(255, _eq_alfa(f)))
+    if tipo == "cf":
+        izq = (eq["obj"][0][0] * CELDA + CELDA // 2) < spx + 16
+        pose = "alto" if f < 0.4 else "golpe"
+        if capa == "frente":
+            s = _eq_extra_capa(("pulaski", pose, izq))[1]
+            s.set_alpha(a); pantalla.blit(s, (spx - _EX_OX, spy - _EX_OY))
+        elif capa == "agua" and f >= 0.4:                                            # tierra que salta
+            g = (f - 0.4) / 0.6
+            x0 = spx + (-4 if izq else 36); y0 = spy + 52
+            for i, (vx, vy) in enumerate(((-0.9, -1.6), (0.1, -2.2), (0.9, -1.5), (1.6, -2.6), (1.9, -0.9), (-1.7, -2.0), (2.4, -1.8), (1.2, -3.1))):
+                sg = -1 if izq else 1
+                pygame.draw.rect(pantalla, _EQ_TIERRA[i % 3], (int(x0 + sg * vx * g * 10), int(y0 + vy * g * 10 + 14 * g * g), 2, 2))
+        return
+    # torre
+    estilo = EQ_TORRE_ESTILO
+    if capa == "atras" and estilo == "torre":
+        s = _eq_extra_capa(("torre",))[0]
+        s.set_alpha(a); pantalla.blit(s, (spx - _EX_OX, spy - _EX_OY))
+    elif capa == "frente" and estilo == "radio":
+        s = _eq_extra_capa(("radio",))[1]
+        s.set_alpha(a); pantalla.blit(s, (spx - _EX_OX, spy - _EX_OY))
+    elif capa == "agua" and 0.1 <= f <= 0.85:
+        if estilo == "radio":
+            cx, cy = spx + 28, spy + 24
+            r = 4 + ((ahora // 110) % 3) * 3
+            pygame.draw.arc(pantalla, _EQ_ORG, (cx - r, cy - r, 2 * r, 2 * r), 0.3, 2.8, 1)
+        else:
+            cx, cy = spx - 18, spy + 12                                               # rayos desde la cabina
+            for k, ang in enumerate((-0.35, 0.0, 0.35)):
+                for i in range(6):
+                    d = 10 + ((i * 11 + ahora * 0.04 + k * 7) % 66)
+                    pygame.draw.rect(pantalla, _EQ_ORO if i % 2 else _EQ_ORG,
+                                     (int(cx + _math.cos(ang) * d), int(cy + _math.sin(ang) * d), 2, 2))
+
+
 def equipo_dibujar(pantalla, eq, est, spx, spy, ahora, capa):
     """capa: 'atras' (antes del sprite), 'frente' o 'agua' (despues del sprite)."""
     tipo, f = eq["tipo"], eq["f"]
+    if tipo in ("cf", "torre"):
+        _eq_extra(pantalla, eq, est, spx, spy, ahora, capa)
+        return
     izq, pose = _eq_pose(eq, spx, spy)
     if capa != "agua":
         nivel = max(0, min(8, int(round(8 * est["agua"] / max(1, tanque_max())))))
         atras, frente = _eq_capas(tipo, pose, nivel, izq)
-        a = 255 if 0.12 <= f <= 0.8 else int(255 * (f / 0.12 if f < 0.12 else (1 - f) / 0.2))
         s = atras if capa == "atras" else frente
-        s.set_alpha(max(0, min(255, a)))
+        s.set_alpha(max(0, min(255, _eq_alfa(f))))
         pantalla.blit(s, (spx - _EQ_OX, spy - _EQ_OY))
         return
     if f > 0.86:
@@ -3873,6 +3988,43 @@ def equipo_dibujar(pantalla, eq, est, spx, spy, ahora, capa):
                 ang = k * _math.pi / 4 + ahora * 0.004
                 r = 3 + 8 * g * (0.6 + 0.4 * (k % 2))
                 pygame.draw.rect(pantalla, _EQ_WH if k % 2 else _EQ_WL, (int(p1[0] + _math.cos(ang) * r), int(p1[1] + _math.sin(ang) * r * 0.6), 2, 2))
+
+
+def equipo_traje_termico(est, ahora):
+    """Sprite del bombero con traje plateado (destello blanco en los primeros 250 ms). Devuelve (nombre, sprite)."""
+    flash = ahora - est.get("t_prot", -99999) < 250
+    clave = "termico_f" if flash else "termico"
+    if clave not in _SPRITES:
+        import sprites_chibi
+        skin = {"R": (250, 240, 225), "U": (255, 255, 235)} if flash else {"R": (130, 142, 162), "U": (255, 196, 80)}
+        _SPRITES[clave] = sprites_chibi.construir("bombero", skin)
+    return "bombero:" + clave, _SPRITES[clave]
+
+
+def equipo_termico_dibujar(pantalla, est, spx, spy, ahora):
+    """Aura dorada y llamas que pasan por delante de las botas mientras dura la proteccion termica."""
+    if ahora >= est.get("t_prot_fin", 0):
+        return
+    cx, cy = spx + 16, spy + 30
+    p = int(2 * _math.sin(ahora / 150))
+    pygame.draw.ellipse(pantalla, _EQ_ORO, (cx - 31 - p - 3, cy - 38 - p - 3, 2 * (31 + p + 3), 2 * (38 + p + 3)), 1)
+    pygame.draw.ellipse(pantalla, (255, 130, 20), (cx - 31 - p, cy - 38 - p, 2 * (31 + p), 2 * (38 + p)), 2)
+    for k in range(4):                                                                # destellos
+        an = ahora / 400 + k * _math.pi / 2
+        qx, qy = int(cx + _math.cos(an) * 40), int(cy + _math.sin(an) * 46)
+        pygame.draw.rect(pantalla, (255, 255, 235), (qx - 2, qy, 5, 1)); pygame.draw.rect(pantalla, (255, 255, 235), (qx, qy - 2, 1, 5))
+    n = est["n"]
+    if est["estado"][est["by"] * n + est["bx"]] == 2:                                 # cruza llamas
+        for i, (dx, e) in enumerate(((-12, 2), (8, 2), (30, 2), (46, 2), (-24, 1))):
+            alt = 1 if (ahora // 120 + i) % 2 else 0
+            bx0, by0 = spx + dx - 3 * e, spy + 54 - 8 * e - alt
+            for j, fila in enumerate(_EQ_LLAMA):
+                for ii, ch in enumerate(fila):
+                    if ch != ".":
+                        pygame.draw.rect(pantalla, (255, 222, 80) if ch == "y" else (236, 104, 24), (bx0 + ii * e, by0 + j * e, e, e))
+        for k, (dx, dy) in enumerate(((-4, 36), (38, 30), (44, 42), (-8, 26))):
+            if (ahora // 90 + k) % 3:
+                pygame.draw.rect(pantalla, (255, 230, 120), (spx + dx, spy + dy - (ahora // 60 + k * 5) % 8, 2, 2))
 
 
 def habilidad(est, tecla, desde_ia=False):
@@ -3918,6 +4070,7 @@ def habilidad(est, tecla, desde_ia=False):
         _marcar(est, fuegos, (255, 140, 0), 5000)
         fx_nuevo(est, "onda", bx, by, 900, (255, 140, 0), TORRE_R)
         sonar("hab_torre")
+        equipo_activar(est, "torre", [(bx, by)])
         est["msg"] = f"Torre de vigilancia: {len(fuegos)} focos en un radio de {TORRE_R} celdas"
     elif tecla == pygame.K_x:
         if estado_hab(est, "t_rastreo", CD_RASTREO_MS) != "listo":
@@ -6910,6 +7063,8 @@ def main():
         for _k, _nom, _spr in (("b",) + sprite_personaje("bombero"),
                                ("v",) + sprite_personaje("vet")):
             _px, _py, _mov = pos_suave(est, _k, est[_k + "x"], est[_k + "y"], _t)
+            if _k == "b" and _t < est.get("t_prot_fin", 0):
+                _nom, _spr = equipo_traje_termico(est, _t)
             _salto = 0
             _fase = (_t // 130) % 4
             if _mov and _fase in (1, 3):
@@ -6928,6 +7083,8 @@ def main():
             if _eq_d:
                 equipo_dibujar(pantalla, _eq_d, est, _eq_x, _eq_y, _t, "frente")
                 equipo_dibujar(pantalla, _eq_d, est, _eq_x, _eq_y, _t, "agua")
+            if _k == "b":
+                equipo_termico_dibujar(pantalla, est, _eq_x, _eq_y, _t)
         salvos = sum(1 for a in est["animales"] if a[2] == "salvo")
         for k_, (cx_, cy_) in (("b", (est["bx"], est["by"])), ("v", (est["vx"], est["vy"]))):
             frac_ = est["vida"][k_] / VIDA_MAX
