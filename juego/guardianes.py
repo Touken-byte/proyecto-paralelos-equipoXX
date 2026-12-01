@@ -5902,7 +5902,7 @@ def actualizar_emergencia(est):
         elif est["nivel"] == "critica":
             sonar("alerta_critica")
             decir(est, "b", "Ok, ahora sí se puso serio. Todos a lo suyo.", "critico", "critica")
-    if est["nivel"] == "critica":
+    if est["nivel"] == "critica" and MODO_ESP["id"] not in ("record", "desafio"):
         if est["cuenta"] is None:
             est["cuenta"] = CUENTA_RONDAS
         else:
