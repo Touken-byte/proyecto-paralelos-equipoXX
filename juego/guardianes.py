@@ -1501,6 +1501,7 @@ _CU_ICONOS = ["paw", "escudo", "cruz", "fuego", "mas"]
 _CU_FAUNA_COL = {"fauna:tapir": (196, 140, 98), "fauna:jaguar": (245, 176, 40),
                  "fauna:taitetu": (176, 184, 170), "fauna:loro": (96, 214, 100)}
 _CU_BLOQ = (120, 132, 122)
+_CU_BTN, _CU_BTN_HI, _CU_BTN_LO, _CU_NEG = (39, 43, 41), (77, 84, 80), (17, 20, 19), (4, 6, 5)
 _CU_PANEL = (16, 40, 32)
 _CU_MAD, _CU_MAD_C, _CU_MAD_O = (128, 82, 38), (172, 116, 56), (58, 34, 14)
 
@@ -1572,9 +1573,10 @@ def _cu_madera(ancho, alto):
     s = _SPRITES.get(clave)
     if s is None:
         s = pygame.Surface((ancho, alto), pygame.SRCALPHA)
-        pygame.draw.rect(s, _CU_MAD_O, (0, 0, ancho, alto), border_radius=6)
-        pygame.draw.rect(s, _CU_MAD, (2, 2, ancho - 4, alto - 4), border_radius=5)
-        pygame.draw.rect(s, _CU_MAD_C, (4, 3, ancho - 8, 4))
+        _cu_escalon(s, pygame.Rect(0, 0, ancho, alto), _CU_MAD_O, 3)
+        _cu_escalon(s, pygame.Rect(3, 3, ancho - 6, alto - 6), _CU_MAD, 3)
+        s.fill(_CU_MAD_C, (6, 3, ancho - 12, 3))
+        s.fill(_cu_mez(_CU_MAD, (0, 0, 0), .35), (6, alto - 7, ancho - 12, 4))
         rg = random.Random(ancho * 7 + alto)
         for _ in range(max(3, ancho // 18)):
             yy = rg.randint(9, max(10, alto - 5)); xx = rg.randint(6, max(7, ancho - 40))
@@ -1596,9 +1598,7 @@ def _cu_tecla(pantalla, x, cy, tipo, f):
     else:
         ancho = 44
     r = pygame.Rect(x, cy - 14, ancho, 28)
-    pygame.draw.rect(pantalla, (18, 18, 24), r.inflate(4, 4), border_radius=6)
-    pygame.draw.rect(pantalla, (70, 74, 90), r, border_radius=6)
-    pygame.draw.rect(pantalla, (140, 146, 170), r, 2, border_radius=6)
+    _cu_boton_px(pantalla, r, (70, 74, 90), (140, 146, 170), (44, 47, 60), (18, 18, 24))
     c0, c1 = r.center
     blanco = (255, 255, 255)
     if tipo == "esc":
@@ -1610,6 +1610,21 @@ def _cu_tecla(pantalla, x, cy, tipo, f):
         pygame.draw.polygon(pantalla, blanco, [(c0, c1 - 10), (c0 - 6, c1 - 2), (c0 + 6, c1 - 2)])
         pygame.draw.polygon(pantalla, blanco, [(c0, c1 + 10), (c0 - 6, c1 + 2), (c0 + 6, c1 + 2)])
     return r.right
+
+
+def _cu_escalon(s, r, col, e=3):
+    """Rectangulo con las esquinas cortadas en escalon (pixel art)."""
+    x, y, w, h = r
+    s.fill(col, (x + e, y, w - 2 * e, h))
+    s.fill(col, (x, y + e, w, h - 2 * e))
+
+
+def _cu_boton_px(s, r, base, hi, lo, borde, e=3):
+    """Boton pixel art: contorno, base, bisel claro arriba y oscuro abajo."""
+    _cu_escalon(s, r.inflate(4, 4), borde, e + 1)
+    _cu_escalon(s, r, base, e)
+    s.fill(hi, (r.x + e, r.y, r.w - 2 * e, 3))
+    s.fill(lo, (r.x + e, r.bottom - 4, r.w - 2 * e, 4))
 
 
 def _cu_lineas_pest(nombre, i):
@@ -1718,15 +1733,11 @@ def cuaderno(pantalla, fuente):
             r = pygame.Rect(x, tab_y - (6 if act else 0), _anch[i], tab_h + (8 if act else 2))
             pest_rects.append(r)
             if act:
-                pygame.draw.rect(pantalla, acc_o, r.inflate(4, 4), border_radius=6)
-                pygame.draw.rect(pantalla, acc, r, border_radius=6)
+                _cu_boton_px(pantalla, r, acc, acc_c, _cu_mez(acc, (0, 0, 0), .35), acc_o)
                 pygame.draw.rect(pantalla, acc, (r.x + 3, panel.y - 2, r.w - 6, 14))
-                pygame.draw.rect(pantalla, acc_c, (r.x + 4, r.y + 2, r.w - 8, 3))
                 col_tx = _cu_texto_sobre(acc)
             else:
-                pygame.draw.rect(pantalla, _cu_mez(col_s, (0, 0, 0), .6), r.inflate(4, 4), border_radius=6)
-                pygame.draw.rect(pantalla, (30, 62, 48), r, border_radius=6)
-                pygame.draw.rect(pantalla, _cu_mez(col_s, (0, 0, 0), .45), r, 2, border_radius=6)
+                _cu_boton_px(pantalla, r, _CU_BTN, _CU_BTN_HI, _CU_BTN_LO, _cu_mez(col_s, (0, 0, 0), .45))
                 col_tx = (225, 238, 225)
             _ic = _cu_icono(_CU_ICONOS[i % len(_CU_ICONOS)], _cu_mez(acc, (255, 255, 255), .6) if (act and i == 0) else col_s, 2)
             _cy = r.y + (r.h - 2) // 2 + (3 if act else 0)
@@ -1747,15 +1758,12 @@ def cuaderno(pantalla, fuente):
             _ai = _cu_acento(_ci, _abi, sec)
             sel = i == ent
             if sel:
-                pygame.draw.rect(pantalla, _cu_mez(_ai, (0, 0, 0), .55), r.inflate(4, 4), border_radius=6)
-                pygame.draw.rect(pantalla, _ai, r, border_radius=6)
-                pygame.draw.rect(pantalla, _cu_mez(_ai, (255, 255, 255), .45), (r.x + 3, r.y + 2, r.w - 6, 3))
+                _cu_boton_px(pantalla, r, _ai, _cu_mez(_ai, (255, 255, 255), .45),
+                             _cu_mez(_ai, (0, 0, 0), .3), _cu_mez(_ai, (0, 0, 0), .55))
                 _ct = _cu_texto_sobre(_ai)
                 pygame.draw.polygon(pantalla, _ct, [(r.right - 18, r.centery - 7), (r.right - 18, r.centery + 7), (r.right - 8, r.centery)])
             else:
-                pygame.draw.rect(pantalla, (14, 32, 24), r.inflate(4, 4), border_radius=6)
-                pygame.draw.rect(pantalla, (34, 74, 56), r, border_radius=6)
-                pygame.draw.rect(pantalla, (50, 94, 72), (r.x + 3, r.y + 2, r.w - 6, 2))
+                _cu_boton_px(pantalla, r, _CU_BTN, _CU_BTN_HI, _CU_BTN_LO, _CU_NEG)
                 pygame.draw.circle(pantalla, _ai, (r.x + 14, r.centery), 6)
                 pygame.draw.circle(pantalla, _cu_mez(_ai, (0, 0, 0), .5), (r.x + 14, r.centery), 6, 2)
                 _ct = (225, 238, 225) if _abi else (150, 165, 150)
@@ -1814,9 +1822,9 @@ def cuaderno(pantalla, fuente):
             yy += 8
         pantalla.set_clip(None)
         # barra inferior: volver y teclas
-        pantalla.blit(_cu_madera(cerrar_r.w, cerrar_r.h), cerrar_r)
         if cerrar_r.collidepoint(pygame.mouse.get_pos()):
-            pygame.draw.rect(pantalla, acc, cerrar_r, 3, border_radius=6)
+            _cu_escalon(pantalla, cerrar_r.inflate(8, 8), acc, 4)
+        pantalla.blit(_cu_madera(cerrar_r.w, cerrar_r.h), cerrar_r)
         pantalla.blit(_cu_icono("volver", (245, 176, 40), 2), (cerrar_r.x + 12, cerrar_r.centery - 16))
         _tv = f_s.render("Volver", True, (255, 245, 215))
         pantalla.blit(f_s.render("Volver", True, (60, 30, 6)), (cerrar_r.x + 54, cerrar_r.centery - _tv.get_height() // 2 + 2))
