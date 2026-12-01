@@ -4180,6 +4180,54 @@ def equipo_vet_dibujar(pantalla, est, spx, spy, ahora):
             _vt_texto(pantalla, bspx + 30, bspy - 26 - subir, "+2", (130, 195, 255))
 
 
+# ---- Rescate (E): el animal cargado va en brazos de la veterinaria (el loro, sobre la gorra). Solo visual ----
+def _vt_animal_carga(esp, flip, modo):
+    """Sprite del animal recortado y reducido para llevarlo en brazos o sobre la cabeza (cacheado)."""
+    clave = ("carga", esp, flip, modo)
+    s = _SPRITES.get(clave)
+    if s is None:
+        base = sprite_animal(esp, "normal")
+        r = base.get_bounding_rect()
+        if r.w == 0 or r.h == 0:
+            r = base.get_rect()
+        rec = base.subsurface(r).copy()
+        maxw, maxh = (14, 14) if modo == "cabeza" else (22, 16)
+        rw, rh = rec.get_size()
+        k = min(maxw / rw, maxh / rh, 1.0)
+        rec = pygame.transform.scale(rec, (max(1, int(rw * k)), max(1, int(rh * k))))
+        if flip:
+            rec = pygame.transform.flip(rec, True, False)
+        _SPRITES[clave] = s = rec
+    return s
+
+
+def equipo_vet_carga(pantalla, est, spx, spy, ahora):
+    """Dibuja el animal cargado sobre el sprite de la veterinaria (spx, spy = esquina de su sprite)."""
+    a = est.get("carga")
+    if a is None:
+        return
+    esp = a[3]
+    idx = None
+    for i, b in enumerate(est["animales"]):
+        if b is a:
+            idx = i
+            break
+    d = est.get("dir_an", {}).get(idx)
+    flip = bool(d and d[1] < 0)
+    modo = "cabeza" if esp == "loro" else "brazos"
+    s = _vt_animal_carga(esp, flip, modo)
+    w, h = s.get_size()
+    sube = 1 if (ahora // 300) % 2 else 0
+    x = spx + 19 - w // 2
+    if modo == "cabeza":
+        pantalla.blit(s, (x, spy + 3 - h - sube))
+    else:
+        y = spy + 41 - h // 2 - sube
+        pantalla.blit(s, (x, y))
+        _vt_mano(pantalla, x - 1, y + h - 3)
+        _vt_mano(pantalla, x + w + 1, y + h - 3)
+
+
 def habilidad(est, tecla, desde_ia=False):
     """G manguera, T torre (bombero); X rastreo, Q senal de auxilio (veterinaria)."""
     if est.get("ver_eval") or est.get("derrota"):
@@ -7190,8 +7238,9 @@ def main():
                 _dd[_i] = (ax, 1 if ax > _ant[0] else -1)
             if _dd[_i][1] < 0:
                 sa = voltear_sprite(sa, esp + ":" + str(_sf))
-            dibujar_sombra(pantalla, _cx, _cy + CELDA // 2, int(sa.get_width() * 0.8))
-            pantalla.blit(sa, (_cx - sa.get_width() // 2, _cy + CELDA // 2 - sa.get_height()))
+            if ea != "cargado":
+                dibujar_sombra(pantalla, _cx, _cy + CELDA // 2, int(sa.get_width() * 0.8))
+                pantalla.blit(sa, (_cx - sa.get_width() // 2, _cy + CELDA // 2 - sa.get_height()))
             if ea == "cargado":
                 dibujar_corazon(pantalla, _cx + sa.get_width() // 2 + 5,
                                 _cy + CELDA // 2 - sa.get_height() + 2 - (1 if (_t // 250) % 2 else 0),
@@ -7241,6 +7290,7 @@ def main():
             if _k == "b":
                 equipo_termico_dibujar(pantalla, est, _eq_x, _eq_y, _t)
             elif _k == "v":
+                equipo_vet_carga(pantalla, est, _eq_x, _eq_y, _t)
                 equipo_vet_dibujar(pantalla, est, _eq_x, _eq_y, _t)
         salvos = sum(1 for a in est["animales"] if a[2] == "salvo")
         for k_, (cx_, cy_) in (("b", (est["bx"], est["by"])), ("v", (est["vx"], est["vy"]))):
