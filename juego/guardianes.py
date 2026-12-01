@@ -576,13 +576,7 @@ NIVELES = [
 ]
 NIVEL_SEL = {"i": 0}   # indice del nivel activo (el menu de niveles lo cambiara)
 
-NIVEL_CORAZON = dict(id="corazon", zona=0, nombre="El corazón del incendio", n=128, semilla_mapa=63, focos=9,
-                     semilla=63, viento_ang=200.0, viento_fuerza=1.2, animales=8,
-                     dialogos="silencio", dificultad=4)
-
 def nivel_actual():
-    if MODO_ESP["id"] == "corazon":
-        return NIVEL_CORAZON
     return NIVELES[NIVEL_SEL["i"]]
 
 def ruta_mapa(niv):
@@ -918,12 +912,8 @@ def seleccionar_nivel(pantalla, fuente):
 RECORDS_RUTA = "output/records.json"
 MODOS_ESP = [("record", "Modo récord", True,
               "Mismo mapa y misma semilla siempre: consigue la mejor puntuación en un nivel."),
-             ("supervivencia", "Supervivencia", True,
-              "Más animales y el bosque no cuenta: salva a todos los que puedas."),
              ("desafio", "Desafío", True,
-              "Tanque de agua reducido y un máximo de rondas: hazlo con menos recursos."),
-             ("corazon", "El corazón del incendio", True,
-              "Un escenario especial con 9 focos y viento fuerte. Va directo, sin elegir nivel.")]
+              "Tanque de agua reducido y un máximo de rondas: hazlo con menos recursos.")]
 
 def cargar_records():
     import json
@@ -938,11 +928,11 @@ def registrar_record(est, ev):
     """Modo récord: guarda la mejor puntuación por nivel (solo si la misión se cumple)."""
     import json
     est["record_msg"] = ""
-    if MODO_ESP["id"] not in ("record", "supervivencia", "desafio", "corazon") or not str(ev.get("titulo", "")).startswith("MISION CUMPLIDA"):
+    if MODO_ESP["id"] not in ("record", "desafio") or not str(ev.get("titulo", "")).startswith("MISION CUMPLIDA"):
         return
     r = cargar_records()
     idn = nivel_actual()["id"]
-    if MODO_ESP["id"] in ("supervivencia", "desafio"):
+    if MODO_ESP["id"] == "desafio":
         idn = MODO_ESP["id"] + ":" + idn
     ant = r.get(idn)
     p = ev.get("puntos", 0)
@@ -1894,16 +1884,12 @@ def pantalla_maqueta(pantalla, titulo, lineas, etiqueta_txt="MAQUETA - EN CONSTR
         pygame.display.flip()
         reloj.tick(30)
 
-SALON_PAGINAS = [("Campaña", "campana"), ("Modo récord", "record"), ("Supervivencia", "supervivencia"),
-                 ("Desafío", "desafio"), ("El corazón del incendio", "corazon")]
+SALON_PAGINAS = [("Partida normal", "campana"), ("Modo récord", "record"), ("Desafío", "desafio")]
 
 def lineas_records(modo):
     r = cargar_records()
-    if modo == "corazon":
-        claves = [("corazon", NIVEL_CORAZON["nombre"])]
-    else:
-        pref = "" if modo == "record" else modo + ":"
-        claves = [(pref + n["id"], n["nombre"]) for n in NIVELES]
+    pref = "" if modo == "record" else modo + ":"
+    claves = [(pref + n["id"], n["nombre"]) for n in NIVELES]
     out = []
     for k, nom in claves:
         v = r.get(k)
@@ -2453,7 +2439,7 @@ def centro_analisis(pantalla, fuente):
                 l2 = f_p.render("Azul: animales a salvo  |  Verde: bosque conservado", True, (190, 190, 190))
                 pantalla.blit(l2, l2.get_rect(center=(r2.centerx, r2.bottom + 14)))
                 u = hist[-1]
-                modo = NOMBRES_MODO.get(u.get("modo"), "Campaña")
+                modo = NOMBRES_MODO.get(u.get("modo"), "Partida normal")
                 lu = f_p.render(f"Última: {u.get('nivel', '?')} ({modo}) - {u.get('puntos', 0)} pts, "
                                 f"{u.get('estrellas', 0)} estrellas, ronda {u.get('ronda', 0)}", True, (255, 220, 100))
                 pantalla.blit(lu, lu.get_rect(center=(w // 2, r1.bottom + 40)))
@@ -3306,11 +3292,6 @@ def menu_principal(pantalla, fuente):
                     m = seleccionar_modo(pantalla, fuente)
                     if m == "salir":
                         return False
-                    if m is not None and me == "corazon":
-                        NIVEL_SEL["i"] = 0
-                        MODO["ia"] = None if m == "dos" else m
-                        MODO_ESP["id"] = me
-                        return True
                     if m is not None:
                         k = seleccionar_nivel(pantalla, fuente)
                         if k == "salir":
@@ -3816,12 +3797,12 @@ def cuadro_grande(pantalla, paginas, fuente, expr="normal", fondo=None):
         reloj.tick(30)
 
 def animales_nivel(niv):
-    return min(12, niv["animales"] * 2) if MODO_ESP["id"] == "supervivencia" else niv["animales"]
+    return niv["animales"]
 
 def intro_nivel(pantalla, fuente, est):
     niv = nivel_actual()
     b, v = INICIO_TXT[niv["id"]]
-    pag = [(None, f"{niv['nombre']}. Apaga el incendio, lleva los {animales_nivel(niv)} animales al refugio" + ("." if MODO_ESP["id"] == "supervivencia" else " y conserva el bosque.")),
+    pag = [(None, f"{niv['nombre']}. Apaga el incendio, lleva los {animales_nivel(niv)} animales al refugio" + " y conserva el bosque."),
            ("b", b)]
     if v:
         pag.append(("v", v))
@@ -4812,7 +4793,7 @@ def evaluar(est):
     salvos = sum(1 for a in est["animales"] if a[2] == "salvo")
     total = len(est["animales"])
     bosque = est["estado"].count(1) * 100 // est["veg0"]
-    sup = MODO_ESP["id"] == "supervivencia"
+    sup = False
     cumplida = (salvos >= META_SALVOS and (bosque >= META_BOSQUE or sup)
                 and (MODO_ESP["id"] != "desafio" or est["ronda"] <= LIMITE_DESAFIO))
     frac = salvos / max(1, total) if sup else 0.5 * salvos / max(1, total) + 0.5 * bosque / 100
@@ -4834,8 +4815,7 @@ def evaluar(est):
                         else "MISION FALLIDA: meta no alcanzada"))
 
 COMPARTIR_DIR = "output/compartir"
-NOMBRES_MODO = {"record": "Modo récord", "supervivencia": "Supervivencia", "desafio": "Desafío",
-                "corazon": "El corazón del incendio"}
+NOMBRES_MODO = {"record": "Modo récord", "desafio": "Desafío"}
 
 def render_imagen_resultados(est, ev):
     # Dibuja la imagen fija de 640x400 con los resultados de la misión. Devuelve la Surface.
@@ -4930,7 +4910,7 @@ def puede_siguiente(est):
     # Se pasa de nivel con 2 estrellas o mas (y sin derrota). El corazon del incendio no tiene siguiente.
     ev = est.get("evaluacion") or {}
     return (not est.get("derrota") and ev.get("estrellas", 0) >= 2
-            and MODO_ESP["id"] != "corazon" and NIVEL_SEL["i"] + 1 < len(NIVELES)
+            and NIVEL_SEL["i"] + 1 < len(NIVELES)
             and _siguiente_libre(NIVEL_SEL["i"]))
 
 def dibujar_botones_fin(pantalla, est, fnt, caja):
@@ -5093,7 +5073,7 @@ def dibujar_panel_final(pantalla, est, fuente, fuente_p, dt=None):
     centrado("MISIÓN CUMPLIDA" if cumplida else "MISIÓN FALLIDA", _fuente_fin(64 if w >= 1000 else 52), col, pn.y + 50, (0, 0, 0))
     modo = NOMBRES_MODO.get(MODO_ESP["id"])
     centrado(nivel_actual()["nombre"] + (("  -  " + modo) if modo else ""), _fuente_fin(30), (235, 235, 235), pn.y + 94)
-    sup = MODO_ESP["id"] == "supervivencia"
+    sup = False
     meta = f"{META_SALVOS} animales" + ("" if sup else f" y {META_BOSQUE}% de bosque")
     centrado(("Meta cumplida: " if cumplida else ("La partida terminó antes de lograr la meta: " if derrota else "Meta no alcanzada: ")) + meta,
              _fuente_fin(24), (200, 190, 150), pn.y + 124)
@@ -5150,7 +5130,7 @@ def dibujar_panel_final(pantalla, est, fuente, fuente_p, dt=None):
         pantalla.blit(a, a.get_rect(center=(r.centerx, r.y + 20)))
         b = _fuente_fin(46).render(val, True, (255, 255, 255))
         pantalla.blit(b, b.get_rect(center=(r.centerx, r.y + 54)))
-    if MODO_ESP["id"] in ("record", "supervivencia", "desafio", "corazon"):
+    if MODO_ESP["id"] in ("record", "desafio"):
         centrado(est.get("record_msg") or "Solo cuenta si cumples la misión.", _fuente_fin(24), (255, 220, 100), pn.y + 496)
 
     y_b = pn.bottom - 74
@@ -7255,6 +7235,20 @@ def main():
         except Exception:
             pass
     _intro = None if os.environ.get("SIN_LOGO") else sonidos.get("intro_logo")
+    if not os.environ.get("SIN_LOGO"):
+        # Pantalla negra 1 s (y se precalcula el logo) antes de que arranquen sonido y animación
+        try:
+            pantalla.fill((0, 0, 0)); pygame.display.flip()
+            _t0 = pygame.time.get_ticks()
+            try:
+                dibujar_logo(pantalla, 0)
+            except Exception:
+                pass
+            pantalla.fill((0, 0, 0)); pygame.display.flip()
+            while pygame.time.get_ticks() - _t0 < 1000:
+                pygame.event.pump(); pygame.time.wait(10)
+        except Exception:
+            pass
     try:
         if _intro:
             _intro.play()
