@@ -1262,11 +1262,7 @@ def desafio_pantalla_final(pantalla, est):
             centrado("¡Empate!", f_m, (255, 220, 100), 360)
         mp = pygame.mouse.get_pos()
         for r, (txt, a) in zip(rects, btns):
-            pygame.draw.rect(pantalla, (0, 0, 0), r.move(0, 3), border_radius=8)
-            pygame.draw.rect(pantalla, (255, 87, 34) if r.collidepoint(mp) else (45, 66, 52), r, border_radius=8)
-            pygame.draw.rect(pantalla, (255, 200, 120), r, 2, border_radius=8)
-            tt = f_b.render(txt, True, (255, 255, 255))
-            pantalla.blit(tt, tt.get_rect(center=r.center))
+            _ui_boton(pantalla, r, txt, r.collidepoint(mp))
         pygame.display.flip()
         reloj.tick(30)
 
@@ -2332,7 +2328,7 @@ def centro_analisis(pantalla, fuente):
     # Paginas: 0 parametros y calculo del Vigia, 1 ultimas partidas, 2 paralelismo y tecnologias.
     w, h = pantalla.get_size()
     f_tit = pygame.font.Font(None, 46)
-    f_n = pygame.font.Font(None, 30)
+    f_n = pygame.font.Font(None, 26)
     f_p = pygame.font.Font(None, 22)
     fondo = fondo_marca(w, h)
     idx = [p[2] for p in CENTRO_PARAMS]
@@ -2365,17 +2361,14 @@ def centro_analisis(pantalla, fuente):
         return {"ang": v[0], "fuerza": v[1], "hum": v[2], "sims": v[3], "n": v[4], "fila": v[5]}
 
     def boton(r, txt, activo=False):
-        pygame.draw.rect(pantalla, (255, 87, 34) if activo else (45, 66, 52), r, border_radius=6)
-        pygame.draw.rect(pantalla, (255, 200, 120) if activo else (90, 120, 95), r, 2, border_radius=6)
+        c = ((UI["brasa"], UI["brasa_hi"], UI["brasa_lo"], (58, 24, 8)) if activo
+             else (UI["bosque"], UI["bosque_hi"], UI["bosque_lo"], UI["negro"]))
+        _cu_boton_px(pantalla, r, *c)
         s = f_n.render(txt, True, BLANCO)
         pantalla.blit(s, s.get_rect(center=r.center))
 
     def flecha(r, sentido):
-        pygame.draw.rect(pantalla, (30, 40, 34), r, border_radius=4)
-        pygame.draw.rect(pantalla, (255, 200, 120), r, 2, border_radius=4)
-        cx, cy = r.center
-        pygame.draw.polygon(pantalla, BLANCO,
-                            [(cx - 4 * sentido, cy - 7), (cx + 5 * sentido, cy), (cx - 4 * sentido, cy + 7)])
+        _ui_flecha(pantalla, r, sentido, r.collidepoint(pygame.mouse.get_pos()))
 
     def dibujar_tabla(x, y, ancho_t, cabecera, filas_t, fracs):
         RH = 24
@@ -3449,6 +3442,58 @@ def _ui_llama(pantalla, x, cy, col):
                 pantalla.fill(col, (x + xx * 2, cy - 9 + yy * 2, 2, 2))
 
 
+def _ui_keycap(pantalla, x, cy, txt, f):
+    """Tecla dibujada con texto (Q, E, Clic izq., ...). Devuelve su borde derecho."""
+    t = f.render(txt, False, (255, 255, 255))
+    r = pygame.Rect(x + 2, cy - 13, max(26, t.get_width() + 14), 26)
+    _cu_boton_px(pantalla, r, (70, 74, 90), (140, 146, 170), (44, 47, 60), (18, 18, 24))
+    pantalla.blit(t, t.get_rect(center=(r.centerx, r.centery - 1)))
+    return r.right + 4
+
+
+def _ui_pestana(pantalla, r, texto, activa, hover, icono):
+    """Pestana pixel art: activa = brasa con aro dorado y sube 2 px; hover = bosque claro."""
+    rr = r.move(0, -2) if activa else r
+    if activa:
+        base, hi, lo, bor, ct = UI["brasa"], UI["brasa_hi"], UI["brasa_lo"], (58, 24, 8), (255, 255, 245)
+        _cu_escalon(pantalla, rr.inflate(8, 8), UI["oro"], 3)
+    elif hover:
+        base, hi, lo, bor, ct = UI["bosque_hi"], (110, 150, 120), UI["bosque"], UI["negro"], UI["texto"]
+    else:
+        base, hi, lo, bor, ct = UI["bosque"], UI["bosque_hi"], UI["bosque_lo"], UI["negro"], UI["texto"]
+    _cu_boton_px(pantalla, rr, base, hi, lo, bor)
+    x = rr.x + 12
+    try:
+        pantalla.blit(_cu_icono(icono, UI["oro_hi"], 1), (x, rr.centery - 8))
+        x += 24
+    except Exception:
+        pass
+    tam = 22
+    f = _fpx_menu(tam)
+    while f.size(texto)[0] > rr.right - 8 - x and tam > 12:
+        tam -= 1
+        f = _fpx_menu(tam)
+    tt, ts = f.render(texto, False, ct), f.render(texto, False, (20, 10, 4))
+    tx = x + max(0, (rr.right - 8 - x - tt.get_width()) // 2)
+    ty = rr.centery - tt.get_height() // 2
+    pantalla.blit(ts, (tx + 1, ty + 1))
+    pantalla.blit(tt, (tx, ty))
+
+
+def _ui_flecha(pantalla, r, sentido, hover=False):
+    """Boton cuadrado con flecha pixel. sentido: -1 izquierda, 1 derecha."""
+    if hover:
+        c = (UI["brasa"], UI["brasa_hi"], UI["brasa_lo"], (58, 24, 8))
+    else:
+        c = (UI["bosque"], UI["bosque_hi"], UI["bosque_lo"], UI["negro"])
+    _cu_boton_px(pantalla, r, *c)
+    cx, cy = r.center
+    for k in range(4):
+        hh = (4 - k) * 4
+        x = cx - 6 + k * 3 if sentido > 0 else cx + 3 - k * 3
+        pantalla.fill((255, 240, 200), (x, cy - hh // 2, 3, hh))
+
+
 def _ui_boton(pantalla, r, texto, sel=False, pres=False, icono=None, sub=None, sub_col=None,
               bloq=False, principal=False, llamas=None):
     """Boton pixel art comun. Seleccionado: brasa con aro dorado y sube 2 px. Presionado: se hunde 3 px."""
@@ -3564,20 +3609,61 @@ def _ui_dibujar_principal(pantalla, rects, opciones, sel, pres):
     _cursor_px(pantalla, rects[sel], pygame.time.get_ticks())
 
 
+_AYUDA_COLS = (
+    ((("BOMBERO", (
+        (("Flechas",), "Moverse"),
+        (("Clic izq.",), "Cortafuegos: frena el fuego"),
+        (("Clic der.",), "Mochila: apaga una celda"),
+        (("G",), "Manguera"),
+        (("T",), "Torre"))),
+      ("VETERINARIA", (
+        (("W", "A", "S", "D"), "Moverse"),
+        (("E",), "Recoger o soltar un animal"),
+        (("X",), "Rastreo"),
+        (("Q",), "Señal de auxilio"),
+        (("K",), "Conocimiento silvestre"))))),
+    ((("GENERAL", (
+        (("P",), "Pausa"),
+        (("Retroceso",), "Deshacer la última acción"),
+        (("R",), "Reiniciar"),
+        (("M",), "Silenciar la música"),
+        (("O",), "Ajustes de audio"),
+        (("N",), "Cuaderno (pausa)"))),
+      ("OBJETIVO", "Apaga el incendio, conserva el mayor bosque posible y lleva los animales al refugio (zona verde)."))),
+)
+
+
 def _ui_ayuda(pantalla, lineas):
-    """Pantalla 'Como jugar': panel verde con el texto alineado a la izquierda."""
+    """Pantalla 'Como jugar': dos columnas con secciones y teclas dibujadas."""
     w, h = pantalla.get_size()
-    f = _fpx_menu(16)
+    f, f_h = _fpx_menu(20), _fpx_menu(24)
     pw = max(360, min(980, w - 80))
     r = pygame.Rect((w - pw) // 2, 128, pw, max(200, h - 128 - 64))
     _ui_panel(pantalla, r)
     pantalla.set_clip(r.inflate(-24, -24))
-    y = r.y + 26
-    for l in lineas[:-1]:
-        for parte in _ajustar(l, f, r.w - 70):
-            pantalla.blit(f.render(parte, False, UI["texto"]), (r.x + 34, y))
-            y += 22
-        y += 6
+    colw = (r.w - 90) // 2
+    for c, secciones in enumerate(_AYUDA_COLS):
+        x = r.x + 34 + c * (colw + 22)
+        y = r.y + 24
+        for titulo, filas in secciones:
+            pantalla.blit(f_h.render(titulo, False, UI["oro"]), (x, y))
+            pantalla.fill(UI["oro_lo"], (x, y + 26, colw, 3))
+            y += 38
+            if isinstance(filas, str):
+                for parte in _ajustar(filas, f, colw):
+                    pantalla.blit(f.render(parte, False, UI["texto"]), (x, y))
+                    y += 24
+                y += 12
+                continue
+            for teclas, texto in filas:
+                xk = x
+                for t in teclas:
+                    xk = _ui_keycap(pantalla, xk, y + 12, t, f)
+                lin = _ajustar(texto, f, colw - 140)
+                for k, parte in enumerate(lin):
+                    pantalla.blit(f.render(parte, False, UI["texto"]), (x + 140, y + 4 + k * 18))
+                y += max(28, 18 * len(lin) + 10)
+            y += 12
     pantalla.set_clip(None)
     fin = f.render(lineas[-1], False, UI["oro_hi"])
     pantalla.blit(fin, fin.get_rect(center=(w // 2, r.bottom + 22)))
@@ -6574,7 +6660,7 @@ def _dibujar_pausa(pantalla, est, tab, sel, fondo, inicio):
     velo = pygame.Surface((w, h), pygame.SRCALPHA); velo.fill((0, 0, 0, 200)); pantalla.blit(velo, (0, 0))
     marco, rt = _rects_pausa(w, h)
     _ui_panel(pantalla, marco)
-    pantalla.blit(f_t.render("COMO SE JUEGA" if inicio else "PAUSA", False, UI["oro"]), (marco.x + 28, marco.y + 14))
+    pantalla.blit(f_t.render("CÓMO SE JUEGA" if inicio else "PAUSA", False, UI["oro"]), (marco.x + 28, marco.y + 14))
     for i, r in enumerate(rt):
         if i == tab:
             _cu_boton_px(pantalla, r, UI["brasa"], UI["brasa_hi"], UI["brasa_lo"], (58, 24, 8))
@@ -6626,20 +6712,20 @@ def _dibujar_pausa(pantalla, est, tab, sel, fondo, inicio):
         pantalla.blit(f_s.render("ESTADOS", False, UI["oro_hi"]), (x2, y0))
         pygame.draw.line(pantalla, UI["oro"], (x2, y0 + 22), (x2 + mitad, y0 + 22))
         y = y0 + 32
-        for lin in ("Herido: el fuego esta en su celda.", "Aislado: el fuego esta a 3 celdas o menos.",
-                    "Asustado: el fuego esta a 8 celdas o menos.", "Tranquilo: el fuego esta lejos.",
-                    "En evacuacion: va contigo hacia el refugio.", "A salvo: ya llego al refugio.",
+        for lin in ("Herido: el fuego está en su celda.", "Aislado: el fuego está a 3 celdas o menos.",
+                    "Asustado: el fuego está a 8 celdas o menos.", "Tranquilo: el fuego está lejos.",
+                    "En evacuación: va contigo hacia el refugio.", "A salvo: ya llegó al refugio.",
                     "Los animales no mueren: si no pueden huir,", "quedan pendientes de rescate."):
             pantalla.blit(f_p.render(lin, False, UI["texto"]), (x2, y)); y += 22
     else:
-        canales = [("mus", "Musica"), ("amb", "Ambiente (fuego, viento, aves)"), ("efx", "Efectos")]
+        canales = [("mus", "Música"), ("amb", "Ambiente (fuego, viento, aves)"), ("efx", "Efectos")]
         ancho = 300; x0 = marco.centerx - ancho // 2
         for i, (c, nom) in enumerate(canales):
             y = y0 + 20 + i * 64
             _barra_vol(pantalla, x0, y, ancho, nom + "  " + str(int(round(AJ[c] * 100))) + "%", AJ[c], i == sel, AJ["mute"])
         if AJ["mute"]:
             pantalla.blit(f_s.render("SILENCIADO (M)", False, UI["alerta"]), (x0, y0 + 20 + 3 * 64))
-    pie = "Tab o 1-4: pestanas   |   Esc, P o Enter: continuar" + ("   |   Audio: arriba/abajo canal, izq/der volumen, M silenciar" if tab == 3 else "")
+    pie = "Tab o 1-4: pestañas   |   Esc, P o Enter: continuar" + ("   |   Audio: arriba/abajo canal, izq/der volumen, M silenciar" if tab == 3 else "")
     pantalla.blit(f_p.render(pie, False, UI["ceniza"]), (marco.x + 30, marco.bottom - 34))
 
 def pantalla_pausa(pantalla, est, fuente, inicio=False):
@@ -6728,7 +6814,7 @@ def ajustes_audio(pantalla):
     fondo = pantalla.copy()
     w, h = pantalla.get_size()
     f_t = pygame.font.Font(None, 40); f_o = pygame.font.Font(None, 28); f_p = pygame.font.Font(None, 22)
-    canales = [("mus", "Musica"), ("amb", "Ambiente (fuego)"), ("efx", "Efectos")]
+    canales = [("mus", "Música"), ("amb", "Ambiente (fuego)"), ("efx", "Efectos")]
     sel = 0
     reloj = pygame.time.Clock()
     while True:
@@ -8315,10 +8401,12 @@ def _sg_der(sup, txt, f, col, xr, y):
     return r
 
 def _sg_caja(sup, r, hover=False, sel=False):
-    _cu_escalon(sup, r.inflate(4, 4), (0, 0, 0), 3)
-    base = (226, 86, 42) if hover else ((70, 98, 76) if sel else (45, 66, 52))
+    _cu_escalon(sup, r.inflate(4, 4), UI["negro"], 3)
+    base = UI["brasa"] if hover else (UI["bosque_hi"] if sel else UI["bosque"])
     _cu_escalon(sup, r, base, 3)
-    pygame.draw.rect(sup, (255, 200, 120), r, 2 if (sel or hover) else 1)
+    sup.fill(UI["brasa_hi"] if hover else UI["bosque_hi"], (r.x + 3, r.y, r.w - 6, 3))
+    sup.fill(UI["brasa_lo"] if hover else UI["bosque_lo"], (r.x + 3, r.bottom - 4, r.w - 6, 4))
+
 
 def _sg_medalla(sup, cx, cy, pos, r=14):
     cols = {1: (255, 211, 90), 2: (200, 208, 216), 3: (205, 127, 50)}
@@ -8352,8 +8440,8 @@ def _sg_normal(sup, ahora, mp):
              ("mas", "Mejor puntuación en", str(s.get("nivel_puntos") or "-"))]
     gap = 16
     cw = (w - 48 - 2 * gap) // 3
-    ch = 124
-    f_v, f_l = _fpx_menu(30), _fpx_menu(14)
+    ch = 140
+    f_v, f_l = _fpx_menu(34), _fpx_menu(18)
     for k, (ic, lab, val) in enumerate(datos):
         cx0 = 24 + (k % 3) * (cw + gap)
         cy0 = 22 + (k // 3) * (ch + gap) + int(2 * math.sin(ahora / 500.0 + k))
@@ -8536,34 +8624,18 @@ def _sg_desafio(sup, S, ahora, mp):
     sup.set_clip(None)
 
 def _sg_banner(pantalla, w, ahora):
-    import math
-    bw = max(260, min(520, w - 200))
-    r = pygame.Rect((w - bw) // 2, 10, bw, 64)
-    pantalla.blit(_cu_madera(r.w, r.h), r)
-    _sg_txt(pantalla, "Salón de Guardianes", _fpx_menu(28), (255, 211, 90), r.center, True, sombra=(60, 30, 6))
-    ic = _cu_icono("paw", (245, 176, 40), 3)
-    for lado in (-1, 1):
-        dy = int(3 * math.sin(ahora / 400.0 + (0 if lado < 0 else 1.5)))
-        x = r.x - 56 if lado < 0 else r.right + 8
-        pantalla.blit(ic, (x, r.y + 8 + dy))
+    _ui_placa(pantalla, "Salón de Guardianes", w // 2, 42)
+
 
 def _sg_pie(pantalla, w, h, f_p, modo):
-    bw = min(w - 60, 780)
-    r = pygame.Rect((w - bw) // 2, h - 52, bw, 42)
-    pantalla.blit(_cu_madera(r.w, r.h), r)
-    x, cy = r.x + 16, r.centery
-    its = [("lr", "Modo")]
+    teclas = [("lr", "Modo")]
     if modo == "record":
-        its += [("ud", "Elegir"), (None, "Enter: desplegar")]
+        teclas += [("ud", "Elegir"), ("enter", "Desplegar")]
     elif modo == "desafio":
-        its += [("ud", "Desplazar")]
-    its += [("esc", "Volver")]
-    for tipo, lab in its:
-        if tipo:
-            x = _cu_tecla(pantalla, x, cy, tipo, f_p)
-        t = f_p.render(lab, False, (255, 240, 205))
-        pantalla.blit(t, (x + 8, cy - t.get_height() // 2))
-        x += 8 + t.get_width() + 22
+        teclas += [("ud", "Desplazar")]
+    teclas += [("esc", "Volver")]
+    _ui_barra(pantalla, w, h, teclas)
+
 
 def salon(pantalla, fuente):
     # Salon de Guardianes renovado: banner, pestañas, podio, barras de duelo y transicion entre paginas.
@@ -8643,29 +8715,10 @@ def salon(pantalla, fuente):
             pantalla.fill((v, v, min(255, v + 30)), (sx, sy, 2, 2))
         _sg_seguro(_sg_banner, pantalla, w, ahora)
         for i_, r_ in enumerate(tabs):
-            sel = (i_ == pag)
-            hov = r_.collidepoint(mp)
-            rr = r_.move(0, -2) if sel else r_
-            _cu_escalon(pantalla, rr.inflate(4, 4), (0, 0, 0), 3)
-            _cu_escalon(pantalla, rr, (226, 86, 42) if sel else ((70, 98, 76) if hov else (45, 66, 52)), 3)
-            pygame.draw.rect(pantalla, (255, 200, 120), rr, 2 if sel else 1)
-            ic = _sg_seguro(_cu_icono, iconos[i_], (245, 176, 40), 1)
-            if ic is not None:
-                pantalla.blit(ic, (rr.x + 10, rr.centery - 8))
-            _sg_txt(pantalla, SALON_PAGINAS[i_][0], f_tab, (255, 255, 255), (rr.centerx + 8, rr.centery), True)
+            _ui_pestana(pantalla, r_, SALON_PAGINAS[i_][0], i_ == pag, r_.collidepoint(mp), iconos[i_])
         for k_, r_ in enumerate(flc):
-            sg = -1 if k_ == 0 else 1
-            hov = r_.collidepoint(mp)
-            pygame.draw.rect(pantalla, (226, 86, 42) if hov else (30, 40, 34), r_, border_radius=4)
-            pygame.draw.rect(pantalla, (255, 200, 120), r_, 2, border_radius=4)
-            cx_, cy_ = r_.center
-            pygame.draw.polygon(pantalla, (255, 255, 255), [(cx_ - 4 * sg, cy_ - 8), (cx_ + 5 * sg, cy_), (cx_ - 4 * sg, cy_ + 8)])
-        pygame.draw.rect(pantalla, (0, 0, 0), caja.move(5, 6))
-        pygame.draw.rect(pantalla, (20, 32, 25), caja)
-        pygame.draw.rect(pantalla, (255, 170, 60), caja, 3)
-        pygame.draw.rect(pantalla, (90, 120, 95), caja.inflate(-12, -12), 1)
-        for cxr, cyr in (caja.topleft, caja.topright, caja.bottomleft, caja.bottomright):
-            pygame.draw.rect(pantalla, (255, 211, 90), (cxr - 5, cyr - 5, 10, 10))
+            _ui_flecha(pantalla, r_, -1 if k_ == 0 else 1, r_.collidepoint(mp))
+        _ui_panel(pantalla, caja)
         sup = pygame.Surface(caja.size, pygame.SRCALPHA)
         filas_r.clear()
         mp_loc = (mp[0] - caja.x, mp[1] - caja.y)
