@@ -3105,7 +3105,7 @@ def apoyo(est, ahora, avisar=True):
     est["vida"]["b"] = min(VIDA_MAX, est["vida"]["b"] + 15)
     est["t_apoyo"] = ahora
     desbloquear(est, "manual:apoyo")
-    est["msg"] = "Apoyo: +2 agua y +15 vida al bombero"; decir(est, "v", "Toma agua. De nada, por cierto.", "importante")
+    equipo_vet_activar(est, "apoyo", [(est["bx"], est["by"])]); est["msg"] = "Apoyo: +2 agua y +15 vida al bombero"; decir(est, "v", "Toma agua. De nada, por cierto.", "importante")
     return True
 
 def estado_cortafuego(est):
@@ -4027,6 +4027,159 @@ def equipo_termico_dibujar(pantalla, est, spx, spy, ahora):
                 pygame.draw.rect(pantalla, (255, 230, 120), (spx + dx, spy + dy - (ahora // 60 + k * 5) % 8, 2, 2))
 
 
+# ---- Equipo de la veterinaria: rastreo (X), senal (Q), cuaderno (K) y apoyo (F). Solo visual ----
+_EV = {"id": None, "ev": None}
+_EV_DUR = {"x": 1000, "q": 1300, "k": 1300, "apoyo": 1500}
+
+
+def equipo_vet_activar(est, tipo, obj):
+    """Anima la habilidad de la veterinaria. obj: celdas (x, y) de animales o del bombero."""
+    _EV["id"] = id(est)
+    _EV["ev"] = {"tipo": tipo, "t0": pygame.time.get_ticks(), "dur": _EV_DUR[tipo], "obj": list(obj)}
+
+
+def _vt_r(p, x, y, w, h, c):
+    pygame.draw.rect(p, c, (int(x), int(y), w, h))
+
+
+def _vt_mano(p, x, y):
+    _vt_r(p, x - 3, y - 3, 6, 6, _EQ_OUT); _vt_r(p, x - 2, y - 2, 4, 4, _EQ_PIEL); _vt_r(p, x - 2, y - 2, 1, 1, _EQ_PIEL2)
+
+
+def _vt_estrella(p, x, y, c=(255, 230, 60)):
+    _vt_r(p, x - 2, y, 5, 1, c); _vt_r(p, x, y - 2, 1, 5, c); _vt_r(p, x, y, 1, 1, (255, 255, 235))
+
+
+def _vt_corazon(p, x, y, c=(255, 90, 120)):
+    for dx, dy in ((0, 0), (1, 0), (3, 0), (4, 0), (0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (1, 2), (2, 2), (3, 2), (2, 3)):
+        _vt_r(p, x + dx, y + dy, 1, 1, c)
+
+
+def _vt_exclamar(p, x, y):
+    _vt_r(p, x - 2, y - 1, 5, 9, _EQ_OUT); _vt_r(p, x - 1, y, 3, 5, _EQ_ORO); _vt_r(p, x - 1, y + 6, 3, 2, _EQ_ORO)
+
+
+def _vt_rombo(p, cx, cy):
+    for k in range(5):
+        for s in (-1, 1):
+            _vt_r(p, cx + s * (4 - k), cy - k, 1, 1, _EQ_CY); _vt_r(p, cx + s * (4 - k), cy + k, 1, 1, _EQ_CY)
+    _vt_r(p, cx, cy, 1, 1, (255, 255, 255))
+
+
+def _vt_huella(p, x, y):
+    _vt_r(p, x, y + 2, 3, 2, _EQ_CY); _vt_r(p, x - 1, y + 1, 1, 1, _EQ_CY); _vt_r(p, x + 1, y, 1, 1, _EQ_CY); _vt_r(p, x + 3, y + 1, 1, 1, _EQ_CY)
+
+
+_VT_FONT = {"+": ("...", ".#.", "###", ".#.", "..."), "1": (".#.", "##.", ".#.", ".#.", "###"),
+            "2": ("##.", "..#", ".#.", "#..", "###"), "5": ("###", "#..", "##.", "..#", "##.")}
+
+
+def _vt_texto(p, x, y, txt, c):
+    for paso in (0, 1):
+        cx = x
+        for ch in txt:
+            for j, fila in enumerate(_VT_FONT[ch]):
+                for i, v in enumerate(fila):
+                    if v == "#":
+                        if paso == 0:
+                            _vt_r(p, cx + i * 2 - 1, y + j * 2 - 1, 4, 4, _EQ_OUT)
+                        else:
+                            _vt_r(p, cx + i * 2, y + j * 2, 2, 2, c)
+            cx += 8
+
+
+def _vt_bengala(p, spx, spy, f):
+    for k in range(14):
+        t = k / 13; _vt_r(p, spx + 6 - 8 * t - 1, spy + 44 - 16 * t - 1, 3, 3, _EQ_OUT)
+    for k in range(14):
+        t = k / 13; _vt_r(p, spx + 6 - 8 * t, spy + 44 - 16 * t, 2, 2, (220, 40, 40) if k % 4 else (255, 255, 255))
+    _vt_mano(p, spx + 6, spy + 44)
+    _vt_r(p, spx - 4, spy + 26, 5, 5, (255, 240, 120)); _vt_r(p, spx - 3, spy + 25, 3, 7, (255, 200, 60))
+    if 0.15 < f < 0.9:
+        r = 8 + int(2 * _math.sin(f * 30))
+        pygame.draw.circle(p, _EQ_ORO, (spx - 2, spy + 28), r, 1); pygame.draw.circle(p, _EQ_ORG, (spx - 2, spy + 28), r + 4, 1)
+
+
+def _vt_libro(p, spx, spy, f):
+    x, y = spx - 6, spy + 40
+    if f < 0.25:
+        _vt_r(p, x - 1, y - 1, 15, 12, _EQ_OUT); _vt_r(p, x, y, 13, 10, (60, 150, 90))
+        _vt_r(p, x + 5, y + 2, 3, 7, (240, 250, 240)); _vt_r(p, x + 3, y + 4, 7, 3, (240, 250, 240))
+    else:
+        _vt_r(p, x - 3, y - 1, 21, 12, _EQ_OUT); _vt_r(p, x - 2, y, 9, 10, (250, 250, 240)); _vt_r(p, x + 8, y, 9, 10, (250, 250, 240))
+        _vt_r(p, x + 7, y, 1, 10, (150, 150, 140))
+        for k in range(3):
+            _vt_r(p, x - 1, y + 2 + k * 3, 6, 1, (120, 140, 160)); _vt_r(p, x + 9, y + 2 + k * 3, 6, 1, (120, 140, 160))
+        _vt_estrella(p, x + 20, y - 4, (255, 235, 120))
+    _vt_mano(p, x + 4, y + 9)
+
+
+def equipo_vet_dibujar(pantalla, est, spx, spy, ahora):
+    """Se llama despues de dibujar el sprite de la veterinaria (spx, spy = esquina del sprite)."""
+    ev = _EV["ev"]
+    if not ev or _EV["id"] != id(est):
+        return
+    f = (ahora - ev["t0"]) / ev["dur"]
+    if f >= 1:
+        _EV["ev"] = None
+        return
+    t = ev["tipo"]
+    fx_, fy_ = spx + 19, spy + 49
+    if t in ("x", "q"):
+        col, col2 = (_EQ_CY, _EQ_CY) if t == "x" else (_EQ_ORO, _EQ_ORG)
+        if f < 0.9:
+            rx = 16 + int(40 * f)
+            pygame.draw.ellipse(pantalla, col, (fx_ - rx, fy_ - int(rx * 0.4), 2 * rx, int(rx * 0.8)), 2)
+            rx2 = int(30 * f)
+            if rx2 > 3:
+                pygame.draw.ellipse(pantalla, col2, (fx_ - rx2, fy_ - int(rx2 * 0.4), 2 * rx2, int(rx2 * 0.8)), 1)
+        if t == "q":
+            _vt_bengala(pantalla, spx, spy, f)
+        for k, (x, y) in enumerate(ev["obj"][:6]):
+            ax, ay = x * CELDA + CELDA // 2, y * CELDA + CELDA
+            if t == "x":
+                d = _math.hypot(ax - fx_, ay - fy_) or 1.0
+                ux, uy = (ax - fx_) / d, (ay - fy_) / d
+                n = min(6, int((d - 20) // 9))
+                for i in range(n):
+                    if (i + 1) / (n + 1) <= f * 1.5:
+                        s = 3 if i % 2 else -3
+                        _vt_huella(pantalla, fx_ + ux * (20 + i * 9) - uy * s, fy_ + uy * (20 + i * 9) + ux * s)
+                if f > 0.3:
+                    _vt_rombo(pantalla, ax, ay - 34 - int(2 * _math.sin(ahora / 120)))
+            elif f > 0.35:
+                _vt_exclamar(pantalla, ax, ay - 36 - int(2 * _math.sin(ahora / 120)))
+    elif t == "k":
+        _vt_libro(pantalla, spx, spy, f)
+    elif t == "apoyo":
+        bx_, by_ = est["bx"], est["by"]
+        bspx, bspy = bx_ * CELDA + CELDA // 2 - 16, by_ * CELDA + CELDA - 51
+        bcx, bcy = bspx + 16, bspy + 30
+        hx = 8 if bcx < spx + 19 else 31
+        sx, sy = spx + hx, spy + 34
+        _vt_r(pantalla, sx - 4, sy, 7, 12, _EQ_OUT); _vt_r(pantalla, sx - 3, sy + 2, 5, 9, (60, 150, 255))
+        _vt_r(pantalla, sx - 3, sy + 2, 2, 9, (130, 195, 255)); _vt_r(pantalla, sx - 3, sy, 5, 3, (240, 240, 250))
+        _vt_mano(pantalla, sx, spy + 45)
+        if 0.1 <= f <= 0.9:
+            ex, ey = bcx, bcy + 8
+            for i in range(12):
+                u = (i / 12 + f * 1.3) % 1.0
+                qx = sx + (ex - sx) * u; qy = sy + (ey - sy) * u - _math.sin(u * _math.pi) * 14
+                _vt_r(pantalla, qx + 1, qy + 1, 3, 3, _EQ_WD); _vt_r(pantalla, qx, qy, 3, 3, _EQ_WL if i % 2 else _EQ_WM)
+            for u0 in (0.15, 0.4, 0.65, 0.9):
+                u = (u0 + f) % 1.0
+                qx = sx + 2 + (ex - sx - 4) * u; qy = spy + 20 + (ey - 14 - spy - 20) * u - _math.sin(u * _math.pi) * 20
+                _vt_r(pantalla, qx - 1, qy - 3, 3, 7, _EQ_OUT); _vt_r(pantalla, qx - 3, qy - 1, 7, 3, _EQ_OUT)
+                _vt_r(pantalla, qx, qy - 2, 1, 5, (60, 220, 110)); _vt_r(pantalla, qx - 2, qy, 5, 1, (60, 220, 110))
+        if f > 0.3:
+            pygame.draw.ellipse(pantalla, (80, 255, 140), (bcx - 24, bcy - 32, 48, 64), 2)
+        if f > 0.4:
+            subir = int(10 * (f - 0.4) / 0.6)
+            _vt_corazon(pantalla, bspx + 6, bspy - 6 - subir); _vt_corazon(pantalla, bspx + 22, bspy - 14 - subir)
+            _vt_texto(pantalla, bspx - 8, bspy - 36 - subir, "+15", (120, 255, 160))
+            _vt_texto(pantalla, bspx + 30, bspy - 26 - subir, "+2", (130, 195, 255))
+
+
 def habilidad(est, tecla, desde_ia=False):
     """G manguera, T torre (bombero); X rastreo, Q senal de auxilio (veterinaria)."""
     if est.get("ver_eval") or est.get("derrota"):
@@ -4081,6 +4234,7 @@ def habilidad(est, tecla, desde_ia=False):
         _marcar(est, pos, (80, 220, 255), 6000)
         fx_nuevo(est, "onda", vx, vy, 900, (80, 220, 255), RASTREO_R)
         sonar("hab_rastreo")
+        equipo_vet_activar(est, "x", pos)
         est["msg"] = f"Rastreo: {len(pos)} animales cerca"
     elif tecla == pygame.K_q:
         if estado_hab(est, "t_senal", CD_SENAL_MS) != "listo":
@@ -4091,6 +4245,7 @@ def habilidad(est, tecla, desde_ia=False):
         _marcar(est, pos, (255, 230, 60), 6000)
         fx_nuevo(est, "onda", vx, vy, 1200, (255, 230, 60), 14)
         sonar("hab_senal")
+        equipo_vet_activar(est, "q", pos)
         est["msg"] = (f"Señal de auxilio: {len(pos)} animales en peligro marcados" if len(pos) != 1 else "Señal de auxilio: 1 animal en peligro marcado") if pos else "Señal de auxilio: ningún animal en peligro"
     elif tecla == pygame.K_h:
         if estado_hab(est, "t_prot", CD_PROT_MS) != "listo":
@@ -4119,7 +4274,7 @@ def habilidad(est, tecla, desde_ia=False):
         est["t_conoc"] = ahora
         est.setdefault("conocidas", set()).add(a[3])
         desbloquear(est, "fauna:" + a[3])
-        fx_nuevo(est, "lupa", a[0], a[1], 1200, (255, 235, 120)); est["ficha_act"] = (ficha[0], ficha[1], ahora + DUR_FICHA_MS)
+        equipo_vet_activar(est, "k", [(a[0], a[1])]); fx_nuevo(est, "lupa", a[0], a[1], 1200, (255, 235, 120)); est["ficha_act"] = (ficha[0], ficha[1], ahora + DUR_FICHA_MS)
         est["msg"] = "Conocimiento silvestre: " + ficha[0] + " identificado"
         _s = AJ["snd"].get("conocimiento")
         if _s:
@@ -7085,6 +7240,8 @@ def main():
                 equipo_dibujar(pantalla, _eq_d, est, _eq_x, _eq_y, _t, "agua")
             if _k == "b":
                 equipo_termico_dibujar(pantalla, est, _eq_x, _eq_y, _t)
+            elif _k == "v":
+                equipo_vet_dibujar(pantalla, est, _eq_x, _eq_y, _t)
         salvos = sum(1 for a in est["animales"] if a[2] == "salvo")
         for k_, (cx_, cy_) in (("b", (est["bx"], est["by"])), ("v", (est["vx"], est["vy"]))):
             frac_ = est["vida"][k_] / VIDA_MAX
