@@ -1670,7 +1670,7 @@ def cuaderno(pantalla, fuente):
     m, ICO = 12, 32
     pest_rects, fila_rects = [], []
     # banner
-    _tb = f_ban.render("CUADERNO DE GUARDIANES", True, (255, 205, 60))
+    _tb = f_ban.render("CUADERNO DE GUARDIANES", True, (255, 241, 201))
     ban = pygame.Rect(0, 8, min(w - 2 * m, _tb.get_width() + 150), 46); ban.centerx = w // 2
     # pestanas: se elige el mayor tamano de letra que quepa
     f_pest, _anch = f_p, []
@@ -1730,9 +1730,9 @@ def cuaderno(pantalla, fuente):
         # banner de madera
         pantalla.blit(_cu_madera(ban.w, ban.h), ban)
         for _cx in (ban.x + 30, ban.right - 30):
-            pantalla.blit(_cu_icono("paw", (245, 176, 40), 2), (_cx - 16, ban.centery - 16))
+            pantalla.blit(_cu_icono("paw", (255, 217, 160), 2), (_cx - 16, ban.centery - 16))
         _tp = _tb.get_rect(center=ban.center)
-        pantalla.blit(f_ban.render("CUADERNO DE GUARDIANES", True, (90, 40, 6)), _tp.move(2, 2))
+        pantalla.blit(f_ban.render("CUADERNO DE GUARDIANES", True, (58, 28, 6)), _tp.move(2, 2))
         pantalla.blit(_tb, _tp)
         # marco del panel (color de la ficha)
         _cu_escalon(pantalla, panel.inflate(6, 6), acc_o, 4)
