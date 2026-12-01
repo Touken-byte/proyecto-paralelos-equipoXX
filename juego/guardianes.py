@@ -1495,28 +1495,166 @@ def _animal_nativo(esp, estado="normal"):
     return _SPRITES[clave]
 
 
+# ---- Cuaderno de Guardianes: marco visual (madera, pestanas con iconos, color de acento por ficha) ----
+_CU_SEC_COL = [(245, 176, 40), (80, 160, 255), (235, 70, 70), (255, 140, 40), (90, 210, 110)]
+_CU_ICONOS = ["paw", "escudo", "cruz", "fuego", "mas"]
+_CU_FAUNA_COL = {"fauna:tapir": (196, 140, 98), "fauna:jaguar": (245, 176, 40),
+                 "fauna:taitetu": (176, 184, 170), "fauna:loro": (96, 214, 100)}
+_CU_BLOQ = (120, 132, 122)
+_CU_PANEL = (16, 40, 32)
+_CU_MAD, _CU_MAD_C, _CU_MAD_O = (128, 82, 38), (172, 116, 56), (58, 34, 14)
+
+
+def _cu_mez(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def _cu_acento(clave, ab, sec):
+    """Color de la ficha: el de su animal, el de su seccion, o gris si esta bloqueada."""
+    if not ab:
+        return _CU_BLOQ
+    return _CU_FAUNA_COL.get(clave, _CU_SEC_COL[sec % len(_CU_SEC_COL)])
+
+
+def _cu_texto_sobre(col):
+    lum = 0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]
+    return (40, 24, 8) if lum > 135 else (255, 255, 255)
+
+
+def _cu_icono(nombre, col=(245, 176, 40), k=2):
+    """Icono pixel art de 16x16 ampliado k veces (cacheado)."""
+    clave = ("cu_ico", nombre, col, k)
+    s = _SPRITES.get(clave)
+    if s is None:
+        import ilustraciones_cuaderno as _il
+        t = pygame.Surface((16, 16), pygame.SRCALPHA)
+        oscuro = _cu_mez(col, (0, 0, 0), 0.6)
+        if nombre == "paw":
+            for c, r in ((oscuro, 1), (col, 0)):
+                pygame.draw.ellipse(t, c, (4 - r, 8 - r, 9 + 2 * r, 7 + 2 * r))
+                for cx, cy in ((3, 6), (6, 3), (10, 3), (13, 6)):
+                    pygame.draw.circle(t, c, (cx, cy), 2 + r)
+        elif nombre == "escudo":
+            pygame.draw.polygon(t, (30, 40, 60), [(1, 0), (15, 0), (15, 9), (8, 16), (1, 9)])
+            pygame.draw.polygon(t, (190, 200, 215), [(2, 1), (14, 1), (14, 9), (8, 14), (2, 9)])
+            pygame.draw.polygon(t, (90, 110, 150), [(4, 3), (12, 3), (12, 8), (8, 11), (4, 8)])
+            pygame.draw.rect(t, (255, 215, 90), (7, 4, 2, 6)); pygame.draw.rect(t, (255, 215, 90), (5, 6, 6, 2))
+        elif nombre == "cruz":
+            pygame.draw.rect(t, (255, 255, 255), (0, 0, 16, 16), border_radius=3)
+            pygame.draw.rect(t, (200, 30, 40), (1, 1, 14, 14), border_radius=2)
+            pygame.draw.rect(t, (255, 255, 255), (6, 3, 4, 10)); pygame.draw.rect(t, (255, 255, 255), (3, 6, 10, 4))
+        elif nombre == "fuego":
+            _il.llama(t, 8, 15, 15)
+        elif nombre == "mas":
+            pygame.draw.rect(t, (20, 90, 40), (5, 0, 6, 16)); pygame.draw.rect(t, (20, 90, 40), (0, 5, 16, 6))
+            pygame.draw.rect(t, (90, 210, 90), (6, 1, 4, 14)); pygame.draw.rect(t, (90, 210, 90), (1, 6, 14, 4))
+            pygame.draw.rect(t, (160, 245, 150), (6, 1, 2, 12))
+        elif nombre == "libro":
+            pygame.draw.rect(t, (230, 225, 205), (0, 3, 7, 10)); pygame.draw.rect(t, (245, 240, 220), (8, 3, 7, 10))
+            pygame.draw.rect(t, (90, 60, 30), (7, 3, 1, 10))
+            for i in range(3):
+                pygame.draw.line(t, (120, 110, 90), (1, 5 + i * 3), (5, 5 + i * 3))
+                pygame.draw.line(t, (120, 110, 90), (9, 5 + i * 3), (13, 5 + i * 3))
+        elif nombre == "volver":
+            pts = [(0, 8), (8, 1), (8, 5), (15, 5), (15, 11), (8, 11), (8, 15)]
+            pygame.draw.polygon(t, col, pts); pygame.draw.polygon(t, oscuro, pts, 1)
+        elif nombre == "hoja":
+            pts = [(2, 14), (3, 5), (9, 1), (14, 2), (13, 9), (8, 14)]
+            pygame.draw.polygon(t, col, pts); pygame.draw.line(t, _cu_mez(col, (255, 255, 255), .5), (3, 13), (11, 4))
+        s = pygame.transform.scale(t, (16 * k, 16 * k))
+        _SPRITES[clave] = s
+    return s
+
+
+def _cu_madera(ancho, alto):
+    """Tabla de madera con vetas (cacheada por tamano)."""
+    clave = ("cu_mad", ancho, alto)
+    s = _SPRITES.get(clave)
+    if s is None:
+        s = pygame.Surface((ancho, alto), pygame.SRCALPHA)
+        pygame.draw.rect(s, _CU_MAD_O, (0, 0, ancho, alto), border_radius=6)
+        pygame.draw.rect(s, _CU_MAD, (2, 2, ancho - 4, alto - 4), border_radius=5)
+        pygame.draw.rect(s, _CU_MAD_C, (4, 3, ancho - 8, 4))
+        rg = random.Random(ancho * 7 + alto)
+        for _ in range(max(3, ancho // 18)):
+            yy = rg.randint(9, max(10, alto - 5)); xx = rg.randint(6, max(7, ancho - 40))
+            pygame.draw.line(s, _cu_mez(_CU_MAD, (0, 0, 0), .3), (xx, yy), (xx + rg.randint(10, 30), yy))
+        _SPRITES[clave] = s
+    return s
+
+
+def _cu_remache(pantalla, x, y, col):
+    pygame.draw.circle(pantalla, _cu_mez(col, (0, 0, 0), .6), (x, y), 6)
+    pygame.draw.circle(pantalla, _cu_mez(col, (255, 255, 255), .5), (x, y), 5)
+    pygame.draw.circle(pantalla, col, (x, y), 3)
+
+
+def _cu_tecla(pantalla, x, cy, tipo, f):
+    """Dibuja una tecla (ESC, izq/der o arriba/abajo) y devuelve su borde derecho."""
+    if tipo == "esc":
+        t = f.render("ESC", True, (255, 255, 255)); ancho = t.get_width() + 16
+    else:
+        ancho = 44
+    r = pygame.Rect(x, cy - 14, ancho, 28)
+    pygame.draw.rect(pantalla, (18, 18, 24), r.inflate(4, 4), border_radius=6)
+    pygame.draw.rect(pantalla, (70, 74, 90), r, border_radius=6)
+    pygame.draw.rect(pantalla, (140, 146, 170), r, 2, border_radius=6)
+    c0, c1 = r.center
+    blanco = (255, 255, 255)
+    if tipo == "esc":
+        pantalla.blit(t, t.get_rect(center=r.center))
+    elif tipo == "lr":
+        pygame.draw.polygon(pantalla, blanco, [(c0 - 4, c1 - 6), (c0 - 4, c1 + 6), (c0 - 13, c1)])
+        pygame.draw.polygon(pantalla, blanco, [(c0 + 4, c1 - 6), (c0 + 4, c1 + 6), (c0 + 13, c1)])
+    else:
+        pygame.draw.polygon(pantalla, blanco, [(c0, c1 - 10), (c0 - 6, c1 - 2), (c0 + 6, c1 - 2)])
+        pygame.draw.polygon(pantalla, blanco, [(c0, c1 + 10), (c0 - 6, c1 + 2), (c0 + 6, c1 + 2)])
+    return r.right
+
+
+def _cu_lineas_pest(nombre, i):
+    if i == 0 and " " in nombre:
+        a, b = nombre.split(" ", 1)
+        return [a, b]
+    return [nombre]
+
+
 def cuaderno(pantalla, fuente):
     """Cuaderno de Guardianes. Modal: izq/der cambia seccion, arriba/abajo la ficha.
-    Esc, N o Retroceso cierran. En partida el llamador pone la pausa."""
+    Esc, N o Retroceso cierran. En partida el llamador pone la pausa.
+    Cada ficha tiene su color: el de su animal (fauna) o el de su seccion."""
     import ilustraciones_cuaderno as _il
     _il.ANIMAL_FN = _animal_nativo
     w, h = pantalla.get_size()
     fondo = pantalla.copy()
-    f_tit = pygame.font.Font(None, 40)
-    f_s = pygame.font.Font(None, 24)
+    _vel = pygame.Surface((w, h)); _vel.fill((4, 8, 6)); _vel.set_alpha(170); fondo.blit(_vel, (0, 0))
+    f_ban = pygame.font.Font(None, 46)
+    f_tit = pygame.font.Font(None, 44)
+    f_s = pygame.font.Font(None, 26)
     f_t = pygame.font.Font(None, 26)
-    f_p = pygame.font.Font(None, 20)
+    f_p = pygame.font.Font(None, 22)
     sec, ent = 0, 0
-    f_pest, sep_pest = f_s, 24
-    pest_rects, fila_rects, cerrar_r = [], [], pygame.Rect(0, 0, 0, 0)
-    for _tam in (24, 22, 20, 18, 16):
-        _fp = pygame.font.Font(None, _tam)
-        _suma = sum(_fp.size(_nm)[0] for _nm, _ in CUADERNO)
-        _hueco = (w - 60 - 40 - _suma) // (len(CUADERNO) - 1)
-        f_pest = _fp
-        if _hueco >= 10:
-            sep_pest = min(24, _hueco); break
-        sep_pest = 10
+    m, ICO = 12, 32
+    pest_rects, fila_rects = [], []
+    # banner
+    _tb = f_ban.render("CUADERNO DE GUARDIANES", True, (255, 205, 60))
+    ban = pygame.Rect(0, 8, min(w - 2 * m, _tb.get_width() + 150), 46); ban.centerx = w // 2
+    # pestanas: se elige el mayor tamano de letra que quepa
+    f_pest, _anch = f_p, []
+    for _tam in (26, 24, 22, 20, 18, 16):
+        f_pest = pygame.font.Font(None, _tam)
+        _anch = [max(f_pest.size(l)[0] for l in _cu_lineas_pest(nm, i)) + ICO + 28 for i, (nm, _) in enumerate(CUADERNO)]
+        if sum(_anch) + 8 * (len(_anch) - 1) <= w - 2 * m:
+            break
+    tab_h = max(40, 2 * f_pest.get_height() + 8)
+    tab_y = ban.bottom + 10
+    x0 = max(m, (w - (sum(_anch) + 8 * (len(_anch) - 1))) // 2)
+    panel = pygame.Rect(m, tab_y + tab_h, w - 2 * m, max(120, h - (tab_y + tab_h) - 76))
+    pad = 14
+    lista = pygame.Rect(panel.x + pad + 4, panel.y + pad + 4, min(220, max(150, w // 6)), panel.h - 2 * pad - 8)
+    det = pygame.Rect(lista.right + 18, lista.y, panel.right - pad - 4 - (lista.right + 18), lista.h)
+    cerrar_r = pygame.Rect(m + 6, h - 62, 130, 44)
+    barra = pygame.Rect(0, h - 62, max(300, min(470, w - 2 * (cerrar_r.right + 16))), 44); barra.centerx = w // 2
     reloj = pygame.time.Clock()
     while True:
         for e in pygame.event.get():
@@ -1547,65 +1685,149 @@ def cuaderno(pantalla, fuente):
                 for _i, _r in enumerate(fila_rects):
                     if _r.collidepoint(e.pos) and _i < len(CUADERNO[sec][1]):
                         ent = _i; sonar("ui_mover")
-        pantalla.blit(fondo, (0, 0))
-        marco = pygame.Rect(30, 30, w - 60, h - 60)
-        pygame.draw.rect(pantalla, (0, 0, 0), marco.move(4, 5), border_radius=8)
-        pygame.draw.rect(pantalla, (22, 36, 28), marco, border_radius=8)
-        pygame.draw.rect(pantalla, (255, 170, 60), marco, 3, border_radius=8)
-        t = f_tit.render("CUADERNO DE GUARDIANES", True, (255, 170, 60))
-        pantalla.blit(t, t.get_rect(center=(w // 2, 68)))
-        pest_rects.clear()
-        x = marco.x + 20
-        for i, (nom, _) in enumerate(CUADERNO):
-            s = f_pest.render(nom, True, (255, 255, 255) if i == sec else (150, 170, 150))
-            pantalla.blit(s, (x, 100))
-            pest_rects.append(pygame.Rect(x - 5, 94, s.get_width() + 10, 30))
-            if i == sec:
-                pygame.draw.line(pantalla, (255, 170, 60), (x, 122), (x + s.get_width(), 122), 2)
-            x += s.get_width() + sep_pest
         fichas = CUADERNO[sec][1]
-        lista = pygame.Rect(marco.x + 20, 140, 190, marco.h - 140 - 60)
-        fila_rects.clear()
-        for i, (nom, _) in enumerate(fichas):
-            r = pygame.Rect(lista.x, lista.y + i * 36, lista.w, 30)
-            fila_rects.append(r)
-            pygame.draw.rect(pantalla, (255, 87, 34) if i == ent else (45, 66, 52), r, border_radius=6)
-            _cl = CUAD_CLAVES[sec][i]
-            _ab = _cl in CUAD["abiertas"]
-            pantalla.blit(f_s.render(nom if _ab else "??? bloqueada", True, (255, 255, 255) if _ab else (150, 165, 150)), (r.x + 10, r.y + 6))
-            if _cl in CUAD["nuevas"]:
-                pygame.draw.circle(pantalla, (255, 60, 60), (r.right - 12, r.centery), 5)
-        det = pygame.Rect(lista.right + 20, 140, marco.right - lista.right - 40, lista.h)
-        pygame.draw.rect(pantalla, (14, 24, 18), det, border_radius=6)
-        pygame.draw.rect(pantalla, (90, 120, 95), det, 1, border_radius=6)
-        yy = det.y + 14
         _cl = CUAD_CLAVES[sec][ent]
         _ab = _cl in CUAD["abiertas"]
         if _ab:
             CUAD["nuevas"].discard(_cl)
-        pantalla.set_clip(det.inflate(-4, -4))
-        pantalla.blit(f_tit.render(fichas[ent][0] if _ab else "Ficha bloqueada", True, (240, 240, 240)), (det.x + 14, yy)); yy += 44
-        _esc = min(3, int(det.w * 0.38) // 64, (det.h - 70) // 48)
+        acc = _cu_acento(_cl, _ab, sec)
+        acc_o = _cu_mez(acc, (0, 0, 0), .55)
+        acc_c = _cu_mez(acc, (255, 255, 255), .45)
+        pantalla.blit(fondo, (0, 0))
+        # banner de madera
+        pantalla.blit(_cu_madera(ban.w, ban.h), ban)
+        for _cx in (ban.x + 30, ban.right - 30):
+            pantalla.blit(_cu_icono("paw", (245, 176, 40), 2), (_cx - 16, ban.centery - 16))
+        _tp = _tb.get_rect(center=ban.center)
+        pantalla.blit(f_ban.render("CUADERNO DE GUARDIANES", True, (90, 40, 6)), _tp.move(2, 2))
+        pantalla.blit(_tb, _tp)
+        # marco del panel (color de la ficha)
+        pygame.draw.rect(pantalla, acc_o, panel.inflate(6, 6), border_radius=8)
+        pygame.draw.rect(pantalla, acc, panel, border_radius=8)
+        pygame.draw.rect(pantalla, _CU_PANEL, panel.inflate(-10, -10), border_radius=5)
+        pygame.draw.rect(pantalla, acc_o, panel.inflate(-10, -10), 2, border_radius=5)
+        for _rx, _ry in ((panel.x + 5, panel.y + 5), (panel.right - 6, panel.y + 5),
+                         (panel.x + 5, panel.bottom - 6), (panel.right - 6, panel.bottom - 6)):
+            _cu_remache(pantalla, _rx, _ry, acc_c)
+        # pestanas
+        pest_rects.clear()
+        x = x0
+        for i, (nom, _) in enumerate(CUADERNO):
+            act = i == sec
+            col_s = _CU_SEC_COL[i % len(_CU_SEC_COL)]
+            r = pygame.Rect(x, tab_y - (6 if act else 0), _anch[i], tab_h + (8 if act else 2))
+            pest_rects.append(r)
+            if act:
+                pygame.draw.rect(pantalla, acc_o, r.inflate(4, 4), border_radius=6)
+                pygame.draw.rect(pantalla, acc, r, border_radius=6)
+                pygame.draw.rect(pantalla, acc, (r.x + 3, panel.y - 2, r.w - 6, 14))
+                pygame.draw.rect(pantalla, acc_c, (r.x + 4, r.y + 2, r.w - 8, 3))
+                col_tx = _cu_texto_sobre(acc)
+            else:
+                pygame.draw.rect(pantalla, _cu_mez(col_s, (0, 0, 0), .6), r.inflate(4, 4), border_radius=6)
+                pygame.draw.rect(pantalla, (30, 62, 48), r, border_radius=6)
+                pygame.draw.rect(pantalla, _cu_mez(col_s, (0, 0, 0), .45), r, 2, border_radius=6)
+                col_tx = (225, 238, 225)
+            _ic = _cu_icono(_CU_ICONOS[i % len(_CU_ICONOS)], _cu_mez(acc, (255, 255, 255), .6) if (act and i == 0) else col_s, 2)
+            _cy = r.y + (r.h - 2) // 2 + (3 if act else 0)
+            pantalla.blit(_ic, (r.x + 10, _cy - 16))
+            _ls = _cu_lineas_pest(nom, i)
+            _th = len(_ls) * f_pest.get_height()
+            for k, l in enumerate(_ls):
+                pantalla.blit(f_pest.render(l, True, col_tx), (r.x + 10 + ICO + 8, _cy - _th // 2 + k * f_pest.get_height()))
+            x += _anch[i] + 8
+        # lista de fichas
+        rowh = min(50, lista.h // max(1, len(fichas)))
+        fila_rects.clear()
+        for i, (nom, _) in enumerate(fichas):
+            r = pygame.Rect(lista.x, lista.y + i * rowh, lista.w, rowh - 6)
+            fila_rects.append(r)
+            _ci = CUAD_CLAVES[sec][i]
+            _abi = _ci in CUAD["abiertas"]
+            _ai = _cu_acento(_ci, _abi, sec)
+            sel = i == ent
+            if sel:
+                pygame.draw.rect(pantalla, _cu_mez(_ai, (0, 0, 0), .55), r.inflate(4, 4), border_radius=6)
+                pygame.draw.rect(pantalla, _ai, r, border_radius=6)
+                pygame.draw.rect(pantalla, _cu_mez(_ai, (255, 255, 255), .45), (r.x + 3, r.y + 2, r.w - 6, 3))
+                _ct = _cu_texto_sobre(_ai)
+                pygame.draw.polygon(pantalla, _ct, [(r.right - 18, r.centery - 7), (r.right - 18, r.centery + 7), (r.right - 8, r.centery)])
+            else:
+                pygame.draw.rect(pantalla, (14, 32, 24), r.inflate(4, 4), border_radius=6)
+                pygame.draw.rect(pantalla, (34, 74, 56), r, border_radius=6)
+                pygame.draw.rect(pantalla, (50, 94, 72), (r.x + 3, r.y + 2, r.w - 6, 2))
+                pygame.draw.circle(pantalla, _ai, (r.x + 14, r.centery), 6)
+                pygame.draw.circle(pantalla, _cu_mez(_ai, (0, 0, 0), .5), (r.x + 14, r.centery), 6, 2)
+                _ct = (225, 238, 225) if _abi else (150, 165, 150)
+            _tn = f_s.render(nom if _abi else "??? bloqueada", True, _ct)
+            if sel:
+                pygame.draw.circle(pantalla, _cu_mez(_ai, (0, 0, 0), .5), (r.x + 14, r.centery), 6)
+                pygame.draw.circle(pantalla, _ct, (r.x + 14, r.centery), 3)
+            pantalla.blit(_tn, (r.x + 28, r.centery - _tn.get_height() // 2), area=pygame.Rect(0, 0, r.w - 28 - 26, _tn.get_height()))
+            if _ci in CUAD["nuevas"]:
+                pygame.draw.circle(pantalla, (255, 60, 60), (r.right - 30, r.centery), 5)
+        # hojitas si sobra espacio bajo la lista
+        if lista.y + len(fichas) * rowh + 56 < lista.bottom:
+            for _hx, _hy, _hk in ((6, 52, 3), (34, 40, 3), (66, 46, 2)):
+                pantalla.blit(_cu_icono("hoja", (50, 150, 70), _hk), (lista.x + _hx, lista.bottom - _hy))
+        # detalle: titulo con huella y linea de color
+        yy = det.y + 2
+        pantalla.blit(_cu_icono("paw", acc, 2), (det.x + 4, yy + 2))
+        _tt = f_tit.render(fichas[ent][0] if _ab else "Ficha bloqueada", True, (245, 238, 220))
+        pantalla.blit(f_tit.render(fichas[ent][0] if _ab else "Ficha bloqueada", True, (30, 24, 10)), (det.x + 50, yy + 6))
+        pantalla.blit(_tt, (det.x + 48, yy + 4))
+        yy += max(38, _tt.get_height()) + 12
+        pygame.draw.line(pantalla, acc, (det.x + 4, yy), (det.right - 4, yy), 3)
+        yy += 14
+        _lineas = list(fichas[ent][1]) if _ab else [CUAD_PISTA.get(_cl.split(":")[0], "")]
+        _fuentes = _lineas.pop() if (_ab and len(_lineas) > 1 and _lineas[-1].startswith("Fuentes:")) else None
+        pie_y = det.bottom
+        if _fuentes:
+            _fl = _ajustar(_fuentes, f_p, det.w - 70)[:3]
+            pie_y = det.bottom - len(_fl) * (f_p.get_height() + 2) - 30
+            pygame.draw.line(pantalla, acc, (det.x + 4, pie_y + 10), (det.centerx - 20, pie_y + 10), 2)
+            pygame.draw.line(pantalla, acc, (det.centerx + 20, pie_y + 10), (det.right - 4, pie_y + 10), 2)
+            pantalla.blit(_cu_icono("paw", acc, 1), (det.centerx - 8, pie_y + 2))
+            pantalla.blit(_cu_icono("libro", acc, 2), (det.x + 6, pie_y + 22))
+            for k, l in enumerate(_fl):
+                pantalla.blit(f_p.render(l, True, (225, 230, 215)), (det.x + 46, pie_y + 24 + k * (f_p.get_height() + 2)))
+        # ilustracion (marco del color de la ficha)
+        _esc = min(4, int(det.w * 0.36) // 64, max(0, pie_y - yy - 28) // 48)
         _img = _il.ilustracion(_cl, not _ab, _esc) if _esc >= 2 else None
-        _ir, _ibot = None, 0
+        _fr, _ibot = None, 0
         if _img is not None:
-            _ir = _img.get_rect(topright=(det.right - 16, yy))
-            pantalla.blit(_img, _ir)
-            pygame.draw.rect(pantalla, (255, 170, 60), _ir.inflate(4, 4), 2)
-            _ibot = _ir.bottom + 8
-        for linea in (fichas[ent][1] if _ab else [CUAD_PISTA.get(_cl.split(":")[0], "")]):
-            _anc = det.w - 28 - ((_ir.w + 16) if (_ir is not None and yy < _ibot) else 0)
+            _fr = _img.get_rect(topright=(det.right - 16, yy + 8))
+            pygame.draw.rect(pantalla, acc_o, _fr.inflate(20, 20), border_radius=4)
+            pygame.draw.rect(pantalla, acc, _fr.inflate(14, 14), border_radius=3)
+            pantalla.blit(_img, _fr)
+            pygame.draw.rect(pantalla, acc_o, _fr.inflate(2, 2), 1)
+            for _rx, _ry in (_fr.inflate(14, 14).topleft, _fr.inflate(14, 14).topright,
+                             _fr.inflate(14, 14).bottomleft, _fr.inflate(14, 14).bottomright):
+                _cu_remache(pantalla, _rx, _ry, acc_c)
+            _ibot = _fr.bottom + 16
+        # texto de la ficha (a un lado de la imagen y luego a todo el ancho)
+        pantalla.set_clip(pygame.Rect(det.x, yy - 4, det.w, max(0, pie_y - yy - 2)))
+        for linea in _lineas:
+            _anc = det.w - 20 - ((_fr.w + 40) if (_fr is not None and yy < _ibot) else 0)
             for parte in _ajustar(linea, f_t, _anc):
-                pantalla.blit(f_t.render(parte, True, (230, 230, 230)), (det.x + 14, yy)); yy += 28
+                pantalla.blit(f_t.render(parte, True, (232, 236, 228)), (det.x + 8, yy)); yy += 28
             yy += 8
         pantalla.set_clip(None)
-        pie = f_p.render("Izq/Der o clic: sección   Arriba/Abajo o rueda: ficha   Esc: cerrar", True, (200, 190, 150))
-        pantalla.blit(pie, pie.get_rect(center=(w // 2, marco.bottom - 24)))
-        cerrar_r = pygame.Rect(marco.right - 130, marco.bottom - 40, 110, 28)
-        pygame.draw.rect(pantalla, (255, 87, 34) if cerrar_r.collidepoint(pygame.mouse.get_pos()) else (45, 66, 52), cerrar_r, border_radius=6)
-        pygame.draw.rect(pantalla, (255, 200, 120), cerrar_r, 2, border_radius=6)
-        _tc = f_p.render("Cerrar (Esc)", True, (255, 255, 255))
-        pantalla.blit(_tc, _tc.get_rect(center=cerrar_r.center))
+        # barra inferior: volver y teclas
+        pantalla.blit(_cu_madera(cerrar_r.w, cerrar_r.h), cerrar_r)
+        if cerrar_r.collidepoint(pygame.mouse.get_pos()):
+            pygame.draw.rect(pantalla, acc, cerrar_r, 3, border_radius=6)
+        pantalla.blit(_cu_icono("volver", (245, 176, 40), 2), (cerrar_r.x + 12, cerrar_r.centery - 16))
+        _tv = f_s.render("Volver", True, (255, 245, 215))
+        pantalla.blit(f_s.render("Volver", True, (60, 30, 6)), (cerrar_r.x + 54, cerrar_r.centery - _tv.get_height() // 2 + 2))
+        pantalla.blit(_tv, (cerrar_r.x + 52, cerrar_r.centery - _tv.get_height() // 2))
+        pantalla.blit(_cu_madera(barra.w, barra.h), barra)
+        x = barra.x + 16
+        for tipo, lab in (("lr", "Sección"), ("ud", "Ficha"), ("esc", "Cerrar")):
+            xr = _cu_tecla(pantalla, x, barra.centery, tipo, f_p)
+            _tl = f_p.render(lab, True, (255, 240, 205))
+            pantalla.blit(_tl, (xr + 8, barra.centery - _tl.get_height() // 2))
+            x = xr + 8 + _tl.get_width() + 22
         pygame.display.flip()
         reloj.tick(30)
 
