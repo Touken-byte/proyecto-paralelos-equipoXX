@@ -357,53 +357,122 @@ ANIMALES_SPR = {
         "O": (240, 150, 30), "K": (20, 20, 20), "H": (130, 225, 120)}),
 }
 
-_CUADRUPEDO = [
-    "..........OO.OO.",
-    ".........OBBOBBO",
-    ".OO....OBBBBBBBO",
-    "OBBO...OBBBBBBBO",
-    "OBBO.OOOBBBBBBBO",
-    ".OBOBBBBBBBBBBBO",
-    "..OBBBBBBBBBNNO.",
-    "..OBLLLLLLLBBOO.",
-    "..OOOOOOOOOOOO..",
-    "..OBBO....OBBO..",
-    "..OBBO....OBBO..",
-    "..OOOO....OOOO..",
-]
-_LORO = [
-    "......OOOO......",
-    ".....ORRRRO.....",
-    "....ORRRRRRO....",
-    "....ORRRRRROOO..",
-    "....ORRRRRROPPO.",
-    "....OGGGGGGOOO..",
-    "...OGGGGGGGGO...",
-    "..OGGGHGGGGGGO..",
-    ".OYGGGGGGGGGO...",
-    "OYYYGGGGGGGO....",
-    ".OOO....OYO.OYO.",
-    "........OOO.OOO.",
-]
-_OV_ANIMAL = {
-    "jaguar": [(9, 2, "H"), (10, 2, "H"), (5, 5, "H"), (9, 3, "D"), (1, 3, "D"), (4, 5, "D"), (7, 5, "D"),
-               (10, 5, "D"), (5, 6, "D"), (9, 6, "D")],
-    "tapir": [(10, 1, "W"), (11, 1, "W"), (13, 1, "W"), (14, 1, "W"), (12, 6, "D"), (13, 6, "D"),
-              (13, 5, "H"), (14, 5, "H"), (14, 4, "H"), (14, 3, "H"), (5, 5, "H"), (6, 5, "H"), (7, 5, "H")],
-    "taitetu": [(8, 2, "W"), (8, 3, "W"), (8, 4, "W"), (8, 5, "W"), (5, 3, "D"), (6, 3, "D"),
-                (5, 5, "H"), (6, 5, "H"), (7, 5, "H")],
-    "loro": [],
-}
-_PAL_ANIMAL = {
-    "jaguar": {"O": (50, 30, 10), "B": (225, 170, 40), "D": (40, 25, 10), "L": (245, 225, 170),
-               "N": (230, 120, 120), "H": (250, 205, 90), "K": (20, 20, 20), "E": (255, 255, 255)},
-    "tapir": {"O": (45, 34, 30), "B": (110, 90, 80), "D": (60, 45, 40), "L": (90, 72, 64),
-              "N": (60, 45, 40), "H": (150, 128, 115), "W": (235, 235, 235), "K": (20, 20, 20), "E": (255, 255, 255)},
-    "taitetu": {"O": (40, 34, 30), "B": (80, 70, 60), "D": (45, 38, 32), "L": (110, 98, 86),
-                "N": (150, 105, 100), "H": (125, 112, 98), "W": (220, 210, 180), "K": (20, 20, 20), "E": (255, 255, 255)},
-    "loro": {"O": (25, 30, 25), "R": (220, 40, 40), "G": (60, 170, 70), "H": (130, 225, 120),
-             "Y": (250, 210, 40), "P": (240, 150, 30), "K": (20, 20, 20), "E": (255, 255, 255)},
-}
+_ANIMAL_MAT = {'jaguar': ['........................',
+            '........................',
+            '..OO............OO..OO..',
+            '.ODDO..........OHHOOHHO.',
+            'OHOO.....OOOOO.OBNHHNBO.',
+            'OBO...OOOHHHHHOOBBBBBBO.',
+            'OSO..OHHHBDDBBHHBDBBBBHO',
+            '.OHOOHDDBBDBBBBBBBBBBBBO',
+            '..OHHBDBBBBBBDDBBBBBLLLN',
+            '...OBDBBBBBBBDBBBBBDLLLL',
+            '...OSBBBDDBBDDBBBBSSLLLL',
+            '....OBBBDBBBDBBBBBOOOOOO',
+            '....OBBLLLLLLLLBBBHO....',
+            '....OBBSSLLLLLBBSBBO....',
+            '....OBBSSBBOOOBBSBBO....',
+            '....OBBSSBBO.OBBSBBO....',
+            '....OLLSSLLO.OLLSLLO....',
+            '.....OOOOOO...OOOOO.....'],
+ 'tapir': ['........................',
+           '........................',
+           '........................',
+           '..........OOOOOOO..OO...',
+           '........OOSSSSSWWOOWWO..',
+           '......OOHHBBBBOBBHHBBO..',
+           '....OOHHBBBBBBHBBBBBBO..',
+           '...OHHBBBBBBBBBBBBBBBHO.',
+           '..OHBBBBBBBBBBBBBBBBBBO.',
+           '..OSBBBBBBBBBBBBBBBBBBHO',
+           '...OBBBBBBBBBBBBBBBBBBBH',
+           '...OSBBBBBBBBBBBBBBSBBBN',
+           '....OBLLLLLLLLLBSBBOSSSN',
+           '....OBBSBBBSSSBBSBBOOOON',
+           '....OBBSSBBOOOBBSBBO...O',
+           '....OBBSSBBO.OBBSBBO....',
+           '....ODDSSDDO.ODDSDDO....',
+           '.....OOOOOO...OOOOO.....'],
+ 'taitetu': ['........................',
+             '........................',
+             '........................',
+             '.......O.O.O............',
+             '.....OODODODOO..OO.OO...',
+             '....ODOO.OOOODOOHHOHHO..',
+             '.....OOOOHHHHOOOBOOOO...',
+             '....OOHHHBBBBHWWBHHHHO..',
+             '...OHHBBBBBBBBWWBBBBBO..',
+             '..OHBBBBBBBBBWWBBBBBBHOO',
+             '..OSBBBBBBBBBWWBBBBBBBNN',
+             '...OBBBBBBBBBWWBBBBBBBNN',
+             '...OSBBBBBBBWWBBBBBSSSOO',
+             '....OBBBBBBBWWBBSBBOOO..',
+             '....OBBSSBBSSOBBSBBO....',
+             '....OBBSSBBOOOBBSBBO....',
+             '....ODDSSDDO.ODDSDDO....',
+             '.....OOOOOO...OOOOO.....'],
+ 'loro': ['........................',
+          '..............OOO.......',
+          '.............OJJJO......',
+          '............OJRRRJOO....',
+          '...........OJRRRRRPPO...',
+          '..........OHRRRRRRPPO...',
+          '.........OggRRRRRRPPO...',
+          '........OggggRRRQQPPO...',
+          '.......OHggggGRRQOOO....',
+          '.......OggggggGHSO......',
+          '.......OggggggGHSO......',
+          '.......OggggggHGSO......',
+          '.......OSUgUgGGSSO......',
+          '......OUOUUUgGSSO.......',
+          '.....OYOYOUgGGSO........',
+          '....OUOUYOOGPGPO........',
+          '...OYOYYO.OPPPPPO.......',
+          '....O.OO...OOOOO........']}
+_ANIMAL_OJO = {'jaguar': (19, 5), 'tapir': (18, 6), 'taitetu': (18, 7), 'loro': (14, 3)}
+_PAL_ANIMAL = {'jaguar': {'O': (50, 30, 10),
+            'B': (225, 170, 40),
+            'H': (250, 208, 100),
+            'S': (178, 124, 24),
+            'D': (60, 36, 12),
+            'L': (248, 232, 185),
+            'N': (225, 110, 120),
+            'E': (255, 255, 255),
+            'K': (20, 20, 20)},
+ 'tapir': {'O': (35, 27, 24),
+           'B': (105, 88, 80),
+           'H': (146, 126, 114),
+           'S': (72, 58, 52),
+           'D': (40, 32, 30),
+           'L': (150, 135, 120),
+           'N': (60, 45, 45),
+           'W': (240, 240, 240),
+           'E': (255, 255, 255),
+           'K': (20, 20, 20)},
+ 'taitetu': {'O': (35, 30, 26),
+             'B': (96, 84, 72),
+             'H': (135, 120, 104),
+             'S': (64, 55, 47),
+             'D': (46, 39, 33),
+             'L': (120, 108, 94),
+             'N': (190, 120, 115),
+             'W': (232, 224, 196),
+             'E': (255, 255, 255),
+             'K': (20, 20, 20)},
+ 'loro': {'O': (20, 30, 25),
+          'G': (58, 168, 72),
+          'H': (130, 228, 120),
+          'S': (36, 112, 52),
+          'g': (40, 135, 60),
+          'R': (222, 44, 44),
+          'J': (255, 110, 90),
+          'Q': (150, 20, 28),
+          'Y': (250, 214, 50),
+          'U': (50, 110, 220),
+          'P': (240, 150, 30),
+          'E': (255, 255, 255),
+          'K': (20, 20, 20)}}
+ESCALA_ANIMAL = 1.5   # 2 = sprite mas grande (48x36), 1.5 = 36x27, 1 = 24x18
 _OJOS = {
     "normal": {(1, 1): "E", (2, 1): "K", (1, 2): "K", (2, 2): "K"},
     "asustado": {(0, 0): "E", (1, 0): "E", (2, 0): "E", (0, 1): "E", (1, 1): "K", (2, 1): "E",
@@ -415,19 +484,33 @@ _OJOS = {
 _ESTADO_CARA = {"asustado": "asustado", "aislado": "asustado", "herido": "herido", "salvo": "feliz", "a salvo": "feliz", "parpadeo": "parpadeo"}
 
 def matriz_animal(esp, cara):
-    filas = [list(r) for r in (_LORO if esp == "loro" else _CUADRUPEDO)]
-    ex = 7 if esp == "loro" else 11
-    for x, y, c in _OV_ANIMAL.get(esp, []):
-        filas[y][x] = c
+    filas = [list(r) for r in _ANIMAL_MAT[esp]]
+    ex, ey = _ANIMAL_OJO[esp]
     for (dx, dy), c in _OJOS[cara].items():
-        filas[2 + dy][ex + dx] = c
+        filas[ey + dy][ex + dx] = c
     return ["".join(f) for f in filas]
 
 def sprite_animal(esp, estado="normal"):
+    """Sprite 24x18 con sombreado y contorno. Se construye una sola vez por especie y estado."""
     if esp not in _PAL_ANIMAL:
         esp = "jaguar"
     cara = _ESTADO_CARA.get(estado, "normal")
-    return sprite_generico("animal:%s:%s" % (esp, cara), matriz_animal(esp, cara), _PAL_ANIMAL[esp])
+    nombre = "animal2:%s:%s" % (esp, cara)
+    if nombre not in _SPRITES:
+        m, pal = matriz_animal(esp, cara), _PAL_ANIMAL[esp]
+        h, w = len(m), len(m[0])
+        s = pygame.Surface((w, h), pygame.SRCALPHA)
+        for y, fila in enumerate(m):
+            for x, ch in enumerate(fila):
+                if ch in pal:
+                    s.set_at((x, y), pal[ch])
+        if float(ESCALA_ANIMAL).is_integer():
+            _SPRITES[nombre] = pygame.transform.scale(s, (w * int(ESCALA_ANIMAL), h * int(ESCALA_ANIMAL)))
+        else:
+            grande = pygame.transform.scale(s, (w * 3, h * 3))
+            _SPRITES[nombre] = pygame.transform.smoothscale(
+                grande, (round(w * ESCALA_ANIMAL), round(h * ESCALA_ANIMAL)))
+    return _SPRITES[nombre]
 
 
 def sprite_generico(nombre, matriz, paleta, escala=2):
@@ -1397,9 +1480,26 @@ def dibujar_notif(pantalla, est, fnt, lado):
     pygame.draw.rect(pantalla, (255, 170, 60), (x, y, w, 26), 2)
     pantalla.blit(txt, (x + 10, y + 6))
 
+def _animal_nativo(esp, estado="normal"):
+    """Sprite del animal 24x18 sin escalar (lo usan las ilustraciones del cuaderno)."""
+    clave = ("animal_nat", esp, estado)
+    if clave not in _SPRITES:
+        cara = estado if estado in _OJOS else "normal"
+        m, pal = matriz_animal(esp, cara), _PAL_ANIMAL[esp]
+        s = pygame.Surface((len(m[0]), len(m)), pygame.SRCALPHA)
+        for y, fila in enumerate(m):
+            for x, ch in enumerate(fila):
+                if ch in pal:
+                    s.set_at((x, y), pal[ch])
+        _SPRITES[clave] = s
+    return _SPRITES[clave]
+
+
 def cuaderno(pantalla, fuente):
     """Cuaderno de Guardianes. Modal: izq/der cambia seccion, arriba/abajo la ficha.
     Esc, N o Retroceso cierran. En partida el llamador pone la pausa."""
+    import ilustraciones_cuaderno as _il
+    _il.ANIMAL_FN = _animal_nativo
     w, h = pantalla.get_size()
     fondo = pantalla.copy()
     f_tit = pygame.font.Font(None, 40)
@@ -1483,11 +1583,22 @@ def cuaderno(pantalla, fuente):
         _ab = _cl in CUAD["abiertas"]
         if _ab:
             CUAD["nuevas"].discard(_cl)
+        pantalla.set_clip(det.inflate(-4, -4))
         pantalla.blit(f_tit.render(fichas[ent][0] if _ab else "Ficha bloqueada", True, (240, 240, 240)), (det.x + 14, yy)); yy += 44
+        _esc = min(3, int(det.w * 0.38) // 64, (det.h - 70) // 48)
+        _img = _il.ilustracion(_cl, not _ab, _esc) if _esc >= 2 else None
+        _ir, _ibot = None, 0
+        if _img is not None:
+            _ir = _img.get_rect(topright=(det.right - 16, yy))
+            pantalla.blit(_img, _ir)
+            pygame.draw.rect(pantalla, (255, 170, 60), _ir.inflate(4, 4), 2)
+            _ibot = _ir.bottom + 8
         for linea in (fichas[ent][1] if _ab else [CUAD_PISTA.get(_cl.split(":")[0], "")]):
-            for parte in _ajustar(linea, f_t, det.w - 28):
+            _anc = det.w - 28 - ((_ir.w + 16) if (_ir is not None and yy < _ibot) else 0)
+            for parte in _ajustar(linea, f_t, _anc):
                 pantalla.blit(f_t.render(parte, True, (230, 230, 230)), (det.x + 14, yy)); yy += 28
             yy += 8
+        pantalla.set_clip(None)
         pie = f_p.render("Izq/Der o clic: sección   Arriba/Abajo o rueda: ficha   Esc: cerrar", True, (200, 190, 150))
         pantalla.blit(pie, pie.get_rect(center=(w // 2, marco.bottom - 24)))
         cerrar_r = pygame.Rect(marco.right - 130, marco.bottom - 40, 110, 28)
@@ -7247,7 +7358,7 @@ def main():
                                 (255, 90, 120), 2 if (_t // 250) % 2 else 1)
             col_anillo = {"asustado": (255, 230, 60), "aislado": (255, 140, 0), "herido": (255, 40, 40)}.get(sfa)
             if col_anillo:
-                pygame.draw.ellipse(pantalla, col_anillo, pygame.Rect(_cx - 15, _cy + CELDA // 2 - 6, 30, 12), 3)
+                pygame.draw.ellipse(pantalla, col_anillo, pygame.Rect(_cx - max(15, int(sa.get_width() * 0.45)), _cy + CELDA // 2 - 6, 2 * max(15, int(sa.get_width() * 0.45)), 12), 3)
             ini, col_e = ESP_INFO[esp]
             t_e = fuente.render(ini, True, col_e)
             pos_e = (_cx - t_e.get_width() // 2, _cy + CELDA // 2 - sa.get_height() - t_e.get_height())
