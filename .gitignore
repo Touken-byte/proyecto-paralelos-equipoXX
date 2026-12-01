@@ -32,3 +32,8 @@ evidencias_hito2.zip
 
 # Archivos de bloqueo de LibreOffice
 docs/.~lock.*#
+
+# temporales de trabajo
+*.bak_*
+parche_*.py
+animales_x6.png
