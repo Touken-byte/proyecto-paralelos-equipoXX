@@ -9,9 +9,8 @@ import os, random, re, shutil, struct, subprocess, threading
 from time import perf_counter
 import pygame
 
-CELDA = 6; PASOS_RONDA = 5; MAX_ACCIONES = 12; SEMILLA = 42
+CELDA = 6; PASOS_RONDA = 5
 ALCANCE = 6                                  # celdas desde el bombero
-LIMITES = {"APAGAR": 6, "CORTAFUEGO": 8}     # usos por ronda (se renuevan con Enter)
 DIR_SONIDOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sonidos")
 MAPA_JUEGO = "output/juego_mapa.bin"
 PANEL_W = 220                                # panel lateral derecho
@@ -246,18 +245,6 @@ PALETA_BOMBERO = {"R": (200, 30, 30), "r": (140, 21, 21), "u": (161, 140, 28),
                   "U": (230, 200, 40), "Y": (255, 255, 255), "B": (40, 110, 200)}
 _SPRITES = {}
 
-def sprite_bombero():
-    """Bombero pixel art (matriz de texto escalada x2), se construye una sola vez."""
-    if "bombero" not in _SPRITES:
-        h, w = len(SPRITE_BOMBERO), len(SPRITE_BOMBERO[0])
-        s = pygame.Surface((w, h), pygame.SRCALPHA)
-        for y, fila in enumerate(SPRITE_BOMBERO):
-            for x, ch in enumerate(fila):
-                if ch in PALETA_BOMBERO:
-                    s.set_at((x, y), PALETA_BOMBERO[ch])
-        _SPRITES["bombero"] = pygame.transform.scale(s, (w * 2, h * 2))
-    return _SPRITES["bombero"]
-
 def posicion_inicial(n, estado):
     """Celda libre (ni agua ni fuego) mas cercana al centro del mapa."""
     c = n // 2
@@ -301,14 +288,6 @@ SPRITE_ANIMAL = [
     "TT.TT..",
 ]
 PALETA_ANIMAL = {"D": (110, 70, 40), "T": (170, 120, 70), "K": (20, 20, 20)}
-
-def con_sombras(pal):
-    """Deriva los tonos de sombra (r, u, g, w) de los colores base de la skin."""
-    for k, padre in (("r", "R"), ("u", "U"), ("g", "G"), ("w", "W")):
-        if padre in pal and k in pal:
-            pal[k] = tuple(int(c * 0.7) for c in pal[padre])
-    return pal
-
 
 ANIMALES_SPR = {
     "jaguar": ([
@@ -664,8 +643,6 @@ def dibujar_estrellas(pantalla, cx, cy, llenas, total=4, r=7):
         else:
             pygame.draw.polygon(pantalla, (110, 110, 110), pts, 1)
 
-ZONAS = {1: ("Yacuiba", "Bosques de Yacuiba"), 2: ("Aguaragüe", "Serranía del Aguaragüe"),
-         3: ("Tarija", "Región de Tarija"), 4: ("Gran incendio", "El gran incendio")}
 
 CAMPANA_RUTA = "output/campana.json"
 
@@ -716,16 +693,6 @@ def _degradado_tramado(w, h, f, banda=8):
             if y < h:
                 for x in range(0, w, paso):
                     s.set_at((x, y), cols[k + 1])
-    return s
-
-
-def fondo_marca(w, h):
-    """Degradado verde del menu, cacheado, para las pantallas internas."""
-    cache = _SPRITES.setdefault("fondo_marca", {})
-    s = cache.get((w, h))
-    if s is None:
-        s = _degradado_tramado(w, h, lambda t: (int(15 + 90 * t), int(40 - 10 * t), int(25 - 10 * t)))
-        cache[(w, h)] = s
     return s
 
 
@@ -1032,7 +999,7 @@ def carrera_hud(pantalla, vista_w):
     pantalla.blit(t1, (r.x + 10, r.y + 6))
     pantalla.blit(t2, (r.x + 10, r.y + 30))
 
-PTS_CELDA = 1            # puntos del bombero por celda en llamas apagada (provisional)
+PTS_CELDA = 4            # puntos del bombero por celda en llamas apagada (provisional)
 PTS_ANIMAL = 20          # puntos de la veterinaria por animal rescatado (provisional)
 DESAFIO_FOCO_MS = 25000  # cada cuanto aparece un foco nuevo (tiempo de juego real)
 DUELOS_RUTA = "output/duelos.json"
@@ -1134,6 +1101,31 @@ def desafio_hud(pantalla, est, vista_w):
     marco_dorado(pantalla, r)
     pantalla.blit(t1, (r.x + 10, r.y + 6))
     pantalla.blit(t2, (r.x + 10, r.y + 30))
+
+AVISO_CONOC_MS = 1500   # duracion del aviso de conocimiento nuevo
+
+def normal_hud(pantalla, est, vista_w):
+    """Modo normal: tiempo transcurrido (sin contar pausas) y, si hay, la cuenta regresiva en rojo."""
+    if MODO_ESP["id"] == "desafio" or carrera_on() or est.get("ver_eval"):
+        return
+    ahora = pygame.time.get_ticks()
+    ult = est.get("_nh_ult", ahora)
+    est["_nh_ult"] = ahora
+    if not est["tick"]["pausa"]:
+        est["t_juego_ms"] = est.get("t_juego_ms", 0) + min(ahora - ult, 200)
+    f = pygame.font.Font(None, 30)
+    t1 = f.render("Tiempo " + fmt_tiempo(est["t_juego_ms"]), True, (255, 230, 120))
+    c = est.get("cuenta")
+    t2 = None
+    if c is not None and c > 0:
+        t2 = f.render(f"Cuenta regresiva: {c * TICK_MS['critica'] // 1000} s", True, (255, 80, 80))
+    ancho = max(t1.get_width(), t2.get_width() if t2 else 0) + 20
+    r = pygame.Rect(0, 0, ancho, 56 if t2 else 32)
+    r.midtop = (vista_w // 2, 6)
+    marco_dorado(pantalla, r)
+    pantalla.blit(t1, (r.x + 10, r.y + 6))
+    if t2:
+        pantalla.blit(t2, (r.x + 10, r.y + 30))
 
 def desafio_guardar(ganador, pb, pv, ruleta):
     import json, time
@@ -1281,165 +1273,46 @@ def desafio_pantalla_final(pantalla, est):
 def elegir_duracion(pantalla, fuente):
     # Devuelve 3, 5 o 10 (minutos), None si vuelve, "salir" si cierra la ventana.
     opciones = (3, 5, 10)
-    w, h = pantalla.get_size()
-    f_tit = pygame.font.Font(None, 56)
-    rects = [pygame.Rect(w // 2 - 200, 220 + i * 80, 400, 56) for i in range(3)]
-    reloj = pygame.time.Clock()
-    sel = 1
-    while True:
-        elegido = None
-        for e in pygame.event.get():
-            if e.type == pygame.QUIT:
-                return "salir"
-            if e.type == pygame.KEYDOWN:
-                if e.key == pygame.K_ESCAPE:
-                    sonar("ui_volver")
-                    return None
-                elif e.key == pygame.K_UP:
-                    sel = (sel - 1) % 3; sonar("ui_mover")
-                elif e.key == pygame.K_DOWN:
-                    sel = (sel + 1) % 3; sonar("ui_mover")
-                elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                    elegido = sel
-            elif e.type == pygame.MOUSEMOTION:
-                for i, r in enumerate(rects):
-                    if r.collidepoint(e.pos):
-                        sel = i
-            elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
-                for i, r in enumerate(rects):
-                    if r.collidepoint(e.pos):
-                        sel = i; elegido = i
-        if elegido is not None:
-            sonar("ui_aceptar")
-            return opciones[elegido]
-        pantalla.blit(fondo_marca(w, h), (0, 0))
-        t = f_tit.render("Duración del duelo", True, (255, 170, 60))
-        pantalla.blit(t, t.get_rect(center=(w // 2, 120)))
-        for i, r in enumerate(rects):
-            _dibujar_boton_px(pantalla, r, f"{opciones[i]} minutos", i == sel, False, False, i,
-                              con_tecla=False, icono="Jugar")
-        _cursor_px(pantalla, rects[sel], pygame.time.get_ticks())
-        v = fuente.render("Arriba/Abajo: elegir   Enter: continuar   Esc: volver", True, (170, 170, 170))
-        pantalla.blit(v, v.get_rect(center=(w // 2, h - 40)))
-        pygame.display.flip()
-        reloj.tick(30)
+    subs = ("Duelo rápido", "Duelo estándar", "Duelo largo")
+    items = [dict(texto=str(m) + " minutos", sub=subs[k], icono="reloj") for k, m in enumerate(opciones)]
+    i = _ui_elegir(pantalla, "Duración del duelo", items, 1)
+    if i == "salir":
+        return "salir"
+    if i is None:
+        return None
+    return opciones[i]
 
 def seleccionar_modo_especial(pantalla, fuente):
     """Devuelve el id del modo especial, None si vuelve, 'salir' si cierra."""
-    f_tit = pygame.font.Font(None, 56)
-    f_op = pygame.font.Font(None, 36)
-    w, h = pantalla.get_size()
-    rects = [pygame.Rect(w // 2 - 260, 200 + i * 80, 520, 56) for i in range(len(MODOS_ESP))]
-    reloj = pygame.time.Clock()
-    sel = 0
-    while True:
-        elegido = None
-        for e in pygame.event.get():
-            if e.type == pygame.QUIT:
-                return "salir"
-            if e.type == pygame.KEYDOWN:
-                if e.key == pygame.K_ESCAPE:
-                    sonar("ui_volver")
-                    return None
-                elif e.key == pygame.K_UP:
-                    sel = (sel - 1) % len(MODOS_ESP); sonar("ui_mover")
-                elif e.key == pygame.K_DOWN:
-                    sel = (sel + 1) % len(MODOS_ESP); sonar("ui_mover")
-                elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                    sonar("ui_aceptar" if MODOS_ESP[sel][2] else "ui_volver")
-                    elegido = sel
-            elif e.type == pygame.MOUSEMOTION:
-                for i, r in enumerate(rects):
-                    if r.collidepoint(e.pos):
-                        if sel != i:
-                            sonar("ui_mover")
-                        sel = i
-            elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
-                for i, r in enumerate(rects):
-                    if r.collidepoint(e.pos):
-                        sel = i
-                        elegido = i; sonar("ui_aceptar" if MODOS_ESP[i][2] else "ui_volver")
-        if elegido is not None and MODOS_ESP[elegido][2]:
-            return MODOS_ESP[elegido][0]
-        pantalla.blit(fondo_marca(w, h), (0, 0))
-        t = f_tit.render("Modos especiales", True, (255, 170, 60))
-        pantalla.blit(t, t.get_rect(center=(w // 2, 120)))
-        _ics = ("Jugar", "Modos especiales", "Centro de Análisis", "Salón de Guardianes")
-        for i, r in enumerate(rects):
-            ok = MODOS_ESP[i][2]
-            _dibujar_boton_px(pantalla, r, MODOS_ESP[i][1] + ("" if ok else " (próximamente)"),
-                              i == sel and ok, False, not ok, i, con_tecla=False, icono=_ics[i % len(_ics)])
-        if MODOS_ESP[sel][2]:
-            _cursor_px(pantalla, rects[sel], pygame.time.get_ticks())
-        d = fuente.render(MODOS_ESP[sel][3], True, (230, 230, 230))
-        pantalla.blit(d, d.get_rect(center=(w // 2, 200 + len(MODOS_ESP) * 80 + 20)))
-        v = fuente.render("Arriba/Abajo: elegir   Enter: continuar   Esc: volver", True, (170, 170, 170))
-        pantalla.blit(v, v.get_rect(center=(w // 2, h - 40)))
-        pygame.display.flip()
-        reloj.tick(30)
+    ics = ("Jugar", "Modos especiales")
+    items = [dict(texto=m[1] + ("" if m[2] else " (próximamente)"), sub=m[3], icono=ics[i % 2], bloq=not m[2])
+             for i, m in enumerate(MODOS_ESP)]
+    i = _ui_elegir(pantalla, "Modos especiales", items)
+    if i == "salir":
+        return "salir"
+    if i is None:
+        return None
+    return MODOS_ESP[i][0]
 
 def seleccionar_modo(pantalla, fuente):
     """Devuelve 'dos', 'veterinaria' o 'bombero' (rol que controla la IA), None si vuelve, 'salir' si cierra."""
-    f_tit = _fpx_menu(40)
-    f_op = _fpx_menu(24)
-    opciones = [("Dos jugadores", "dos",
-                 "Veterinaria: W A S D y E.   Bombero: flechas y ratón."),
-                ("Solitario: soy el Bombero", "veterinaria",
-                 "Flechas y ratón. La IA controla a la veterinaria."),
-                ("Solitario: soy la Veterinaria", "bombero",
-                 "W A S D y E. La IA controla al bombero.")]
-    w, h = pantalla.get_size()
-    bw = max(300, min(640, w - 160))
-    rects = [pygame.Rect((w - bw) // 2, 250 + i * 86, bw, 64) for i in range(len(opciones))]
-    reloj = pygame.time.Clock()
-    sel = 0
+    opciones = [("Dos jugadores", "dos", "Veterinaria: W A S D y E.  Bombero: flechas y ratón.", "dos"),
+                ("Solitario: soy el Bombero", "veterinaria", "Flechas y ratón. La IA controla a la veterinaria.", "bombero"),
+                ("Solitario: soy la Veterinaria", "bombero", "W A S D y E. La IA controla al bombero.", "vet")]
+    items = [dict(texto=o[0], sub=o[2], icono=o[3]) for o in opciones]
+    sel0 = 0
     while True:
-        for e in pygame.event.get():
-            if e.type == pygame.QUIT:
-                return "salir"
-            if e.type == pygame.KEYDOWN:
-                if e.key == pygame.K_ESCAPE:
-                    sonar("ui_volver")
-                    return None
-                elif e.key == pygame.K_UP:
-                    sel = (sel - 1) % len(opciones); sonar("ui_mover")
-                elif e.key == pygame.K_DOWN:
-                    sel = (sel + 1) % len(opciones); sonar("ui_mover")
-                elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                    sonar("ui_aceptar")
-                    r_ = elegir_dificultad_modo(pantalla, fuente, opciones[sel][1])
-                    if r_ == "salir":
-                        return "salir"
-                    if r_ is not None:
-                        return r_
-            elif e.type == pygame.MOUSEMOTION:
-                for i, r in enumerate(rects):
-                    if r.collidepoint(e.pos):
-                        if sel != i:
-                            sonar("ui_mover")
-                        sel = i
-            elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
-                for i, r in enumerate(rects):
-                    if r.collidepoint(e.pos):
-                        sonar("ui_aceptar"); r_ = elegir_dificultad_modo(pantalla, fuente, opciones[i][1])
-                        if r_ == "salir":
-                            return "salir"
-                        if r_ is not None:
-                            return r_
-        pantalla.blit(fondo_marca(w, h), (0, 0))
-        t = f_tit.render("Elige el modo de juego", False, (255, 170, 60))
-        t_s = f_tit.render("Elige el modo de juego", False, (90, 30, 10))
-        pantalla.blit(t_s, t_s.get_rect(center=(w // 2 + 3, 173)))
-        pantalla.blit(t, t.get_rect(center=(w // 2, 170)))
-        for i, r in enumerate(rects):
-            _dibujar_boton_px(pantalla, r, opciones[i][0], i == sel, False, False, i, False, ("dos", "bombero", "vet")[i])
-        _cursor_px(pantalla, rects[sel], pygame.time.get_ticks())
-        d = _fpx_menu(18).render(opciones[sel][2], False, (230, 230, 230))
-        pantalla.blit(d, d.get_rect(center=(w // 2, 250 + 3 * 86 + 18)))
-        v = _fpx_menu(16).render("Esc: volver", False, (150, 175, 160))
-        pantalla.blit(v, v.get_rect(center=(w // 2, h - 40)))
-        pygame.display.flip()
-        reloj.tick(30)
+        i = _ui_elegir(pantalla, "Elige el modo de juego", items, sel0)
+        if i == "salir":
+            return "salir"
+        if i is None:
+            return None
+        r_ = elegir_dificultad_modo(pantalla, fuente, opciones[i][1])
+        if r_ == "salir":
+            return "salir"
+        if r_ is not None:
+            return r_
+        sel0 = i
 
 MAQUETAS = {
     "Centro de Análisis": ("Centro de Análisis y Predicción", [
@@ -1822,6 +1695,9 @@ def dibujar_icono_cuaderno(pantalla, x, y, fnt):
     t = fnt.render("N", True, (255, 255, 255))
     pantalla.blit(t, (x + 15 - t.get_width() // 2, y + 9))
     if CUAD["nuevas"]:
+        import math
+        _p = int(2 + 3 * abs(math.sin(pygame.time.get_ticks() / 250)))
+        pygame.draw.rect(pantalla, (255, 220, 100), (x - _p, y - _p, 26 + 2 * _p, 30 + 2 * _p), 2, border_radius=5)
         pygame.draw.circle(pantalla, (255, 60, 60), (x + 26, y + 2), 8)
         c = fnt.render(str(len(CUAD["nuevas"])), True, (255, 255, 255))
         pantalla.blit(c, (x + 26 - c.get_width() // 2, y + 2 - c.get_height() // 2))
@@ -1865,10 +1741,17 @@ _CU_ICONOS = ["paw", "escudo", "cruz", "fuego", "mas"]
 _CU_FAUNA_COL = {"fauna:tapir": (196, 140, 98), "fauna:jaguar": (245, 176, 40),
                  "fauna:taitetu": (176, 184, 170), "fauna:loro": (96, 214, 100)}
 _CU_BLOQ = (120, 132, 122)
-_CU_BTN, _CU_BTN_HI, _CU_BTN_LO, _CU_NEG = (39, 43, 41), (77, 84, 80), (17, 20, 19), (4, 6, 5)
-_CU_PANEL = (15, 17, 16)
-_CU_PANEL_LO = (43, 48, 45)
+_CU_BTN, _CU_BTN_HI, _CU_BTN_LO, _CU_NEG = (45, 70, 55), (77, 110, 85), (24, 40, 30), (8, 12, 10)
+_CU_PANEL = (22, 36, 28)
+_CU_PANEL_LO = (34, 56, 42)
 _CU_MAD, _CU_MAD_C, _CU_MAD_O = (128, 82, 38), (172, 116, 56), (58, 34, 14)
+
+
+def _cu_fuente(tam):
+    F = _SPRITES.setdefault("cu_fuentes", {})
+    if tam not in F:
+        F[tam] = pygame.font.Font(None, tam)
+    return F[tam]
 
 
 def _cu_mez(a, b, t):
@@ -2016,14 +1899,14 @@ def _cu_lineas_pest(nombre, i):
     return [nombre]
 
 
-def cuaderno(pantalla, fuente):
+def cuaderno(pantalla, fuente, desde_menu=False):
     """Cuaderno de Guardianes. Modal: izq/der cambia seccion, arriba/abajo la ficha.
     Esc, N o Retroceso cierran. En partida el llamador pone la pausa.
     Cada ficha tiene su color: el de su animal (fauna) o el de su seccion."""
     import ilustraciones_cuaderno as _il
     _il.ANIMAL_FN = _animal_nativo
     w, h = pantalla.get_size()
-    fondo = pantalla.copy()
+    fondo = fondo_marca(w, h).copy() if desde_menu else pantalla.copy()
     _vel = pygame.Surface((w, h)); _vel.fill((4, 8, 6)); _vel.set_alpha(170); fondo.blit(_vel, (0, 0))
     f_ban = pygame.font.Font(None, 46)
     f_tit = pygame.font.Font(None, 44)
@@ -2048,7 +1931,7 @@ def cuaderno(pantalla, fuente):
     x0 = max(m, (w - (sum(_anch) + 8 * (len(_anch) - 1))) // 2)
     panel = pygame.Rect(m, tab_y + tab_h, w - 2 * m, max(120, h - (tab_y + tab_h) - 76))
     pad = 14
-    lista = pygame.Rect(panel.x + pad + 4, panel.y + pad + 4, min(220, max(150, w // 6)), panel.h - 2 * pad - 8)
+    lista = pygame.Rect(panel.x + pad + 4, panel.y + pad + 4, min(300, max(170, w // 4)), panel.h - 2 * pad - 8)
     det = pygame.Rect(lista.right + 18, lista.y, panel.right - pad - 4 - (lista.right + 18), lista.h)
     cerrar_r = pygame.Rect(m + 6, h - 62, 130, 44)
     barra = pygame.Rect(0, h - 62, max(300, min(470, w - 2 * (cerrar_r.right + 16))), 44); barra.centerx = w // 2
@@ -2150,7 +2033,12 @@ def cuaderno(pantalla, fuente):
                 pygame.draw.circle(pantalla, _ai, (r.x + 14, r.centery), 6)
                 pygame.draw.circle(pantalla, _cu_mez(_ai, (0, 0, 0), .5), (r.x + 14, r.centery), 6, 2)
                 _ct = (225, 238, 225) if _abi else (150, 165, 150)
-            _tn = f_s.render(nom if _abi else "??? bloqueada", True, _ct)
+            _txt_f = nom if _abi else "??? bloqueada"
+            for _tz in (26, 24, 22, 20, 18, 16):
+                _fx = _cu_fuente(_tz)
+                if _fx.size(_txt_f)[0] <= r.w - 28 - 26:
+                    break
+            _tn = _fx.render(_txt_f, True, _ct)
             if sel:
                 pygame.draw.circle(pantalla, _cu_mez(_ai, (0, 0, 0), .5), (r.x + 14, r.centery), 6)
                 pygame.draw.circle(pantalla, _ct, (r.x + 14, r.centery), 3)
@@ -2260,18 +2148,6 @@ def pantalla_maqueta(pantalla, titulo, lineas, etiqueta_txt="MAQUETA - EN CONSTR
 
 SALON_PAGINAS = [("Partida normal", "campana"), ("Modo récord", "record"), ("Desafío", "desafio")]
 
-def lineas_records(modo):
-    r = cargar_records()
-    pref = "" if modo == "record" else modo + ":"
-    claves = [(pref + n["id"], n["nombre"]) for n in NIVELES]
-    out = []
-    for k, nom in claves:
-        v = r.get(k)
-        if isinstance(v, dict):
-            e = v.get("estrellas", 0)
-            out.append(f"{nom}: {v.get('puntos', 0)} puntos, {e} estrella{'s' if e != 1 else ''}, ronda {v.get('ronda', 0)}")
-    return out or ["Sin récords todavía.", "", "Cumple una misión en este modo y aparecerá aquí."]
-
 def salon_alternar(S):
     # Abre o cierra el detalle de la carrera seleccionada.
     if S["sel"] in S["abiertas"]:
@@ -2286,181 +2162,8 @@ def salon_mover(S, modo, d):
     else:
         S["scroll"] += d
 
-def salon_extra(pantalla, modo, caja, S, filas_r, f_t, f_p):
-    # Contenido de las paginas Record (carreras desplegables) y Desafio (historial y victorias).
-    if modo not in ("record", "desafio"):
-        return
-    if S["modo"] != modo:
-        S.update(modo=modo, sel=0, scroll=0, abiertas=set(), seguir=False)
-    gris = (190, 190, 190)
-    filas = []   # (tipo, texto, indice)
-    if modo == "record":
-        cs = sorted(cargar_carreras()["carreras"], key=lambda c: c.get("total_ms", 0))
-        S["n"] = len(cs)
-        if not cs:
-            filas = [("t", "Aún no hay carreras completas.", None), ("t", "", None),
-                     ("t", "Modos especiales > Modo récord: termina los 10 niveles seguidos.", None)]
-        for i, c in enumerate(cs):
-            ab = i in S["abiertas"]
-            filas.append(("c", ("[-] " if ab else "[+] ") + str(c.get("fecha", "")) + "    "
-                          + fmt_tiempo(c.get("total_ms", 0)) + ("    (mejor)" if i == 0 else ""), i))
-            if ab:
-                zona = None
-                niv = c.get("niveles", [])
-                for nv in niv:
-                    if nv.get("zona") != zona:
-                        zona = nv.get("zona")
-                        sub = sum(x.get("ms", 0) for x in niv if x.get("zona") == zona)
-                        filas.append(("z", f"Estación {zona}    {fmt_tiempo(sub)}", None))
-                    filas.append(("n", f"{nv.get('nombre', '')}    {fmt_tiempo(nv.get('ms', 0))}", None))
-    else:
-        try:
-            import json
-            with open(DUELOS_RUTA, encoding="utf-8") as f:
-                d = json.load(f)
-            ds = d.get("duelos", []) if isinstance(d, dict) else []
-        except Exception:
-            ds = []
-        if not ds:
-            filas = [("t", "Aún no hay duelos registrados.", None), ("t", "", None),
-                     ("t", "Modos especiales > Desafío: juega un duelo hasta que se acabe el tiempo.", None)]
-        else:
-            vb = sum(1 for x in ds if x.get("ganador") == "bombero")
-            vv = sum(1 for x in ds if x.get("ganador") == "veterinaria")
-            ve = len(ds) - vb - vv
-            filas.append(("t", f"Victorias:  Bombero {vb}    Veterinaria {vv}" + (f"    Empates {ve}" if ve else ""), None))
-            filas.append(("t", "", None))
-            for x in reversed(ds):
-                g = x.get("ganador", "empate")
-                filas.append(("n", f"{x.get('fecha', '')}   {x.get('minutos', '?')} min   Bombero {x.get('bombero', 0)} - "
-                              f"Veterinaria {x.get('veterinaria', 0)}   "
-                              + ("Empate" if g == "empate" else "Ganó " + g.capitalize()
-                                 + (" (ruleta)" if x.get("ruleta") else "")), None))
-    alto = 30
-    vis = max(1, (caja.h - 30) // alto)
-    S["max"] = max(0, len(filas) - vis)
-    if S["seguir"] and modo == "record":
-        pos = next((k for k, f_ in enumerate(filas) if f_[0] == "c" and f_[2] == S["sel"]), 0)
-        if pos < S["scroll"]:
-            S["scroll"] = pos
-        elif pos >= S["scroll"] + vis:
-            S["scroll"] = pos - vis + 1
-    S["seguir"] = False
-    S["scroll"] = max(0, min(S["scroll"], S["max"]))
-    mp = pygame.mouse.get_pos()
-    pantalla.set_clip(caja.inflate(-4, -4))
-    y = caja.y + 16
-    for k in range(S["scroll"], min(len(filas), S["scroll"] + vis)):
-        tipo, txt, idx = filas[k]
-        if tipo == "c":
-            r = pygame.Rect(caja.x + 14, y - 2, caja.w - 28, alto - 2)
-            es = (idx == S["sel"])
-            col = (255, 87, 34) if r.collidepoint(mp) else ((70, 98, 76) if es else (45, 66, 52))
-            pygame.draw.rect(pantalla, col, r, border_radius=6)
-            pygame.draw.rect(pantalla, (255, 200, 120), r, 2 if es else 1, border_radius=6)
-            pantalla.blit(f_t.render(txt, True, (255, 255, 255)), (r.x + 10, y + 1))
-            filas_r.append((idx, r))
-        elif tipo == "z":
-            pantalla.blit(f_t.render(txt, True, (255, 220, 100)), (caja.x + 44, y + 1))
-        elif tipo == "n":
-            pantalla.blit(f_t.render(txt, True, (235, 235, 235)), (caja.x + (64 if modo == "record" else 20), y + 1))
-        else:
-            pantalla.blit(f_t.render(txt, True, (235, 235, 235) if modo == "desafio" else gris), (caja.x + 20, y + 1))
-        y += alto
-    pantalla.set_clip(None)
-
-def salon(pantalla, fuente):
-    # Salón de Guardianes con una página por modo. None al volver, 'salir' si se cierra la ventana.
-    w, h = pantalla.get_size()
-    f_tit = pygame.font.Font(None, 46)
-    f_t = pygame.font.Font(None, 28)
-    f_p = pygame.font.Font(None, 22)
-    fondo = fondo_marca(w, h)
-    pag = 0
-    S = {"modo": None, "sel": 0, "scroll": 0, "abiertas": set(), "seguir": False, "n": 0, "max": 0}
-    filas_r = []
-    reloj = pygame.time.Clock()
-    btn_pag_izq = pygame.Rect(w // 2 - 230, 105 - 18, 36, 36)
-    btn_pag_der = pygame.Rect(w // 2 + 194, 105 - 18, 36, 36)
-
-    def flecha(r, sentido):
-        sobre = r.collidepoint(pygame.mouse.get_pos())
-        pygame.draw.rect(pantalla, (255, 87, 34) if sobre else (30, 40, 34), r, border_radius=4)
-        pygame.draw.rect(pantalla, (255, 200, 120), r, 2, border_radius=4)
-        cx, cy = r.center
-        pygame.draw.polygon(pantalla, (255, 255, 255),
-                            [(cx - 4 * sentido, cy - 8), (cx + 5 * sentido, cy), (cx - 4 * sentido, cy + 8)])
-
-    while True:
-        for e in pygame.event.get():
-            if e.type == pygame.QUIT:
-                return "salir"
-            if e.type == pygame.KEYDOWN:
-                _md = SALON_PAGINAS[pag][1]
-                if e.key == pygame.K_ESCAPE:
-                    return None
-                elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                    if _md == "record" and S["n"] > 0:
-                        salon_alternar(S); sonar("ui_aceptar")
-                    elif _md != "record":
-                        return None
-                elif e.key in (pygame.K_UP, pygame.K_DOWN) and _md in ("record", "desafio"):
-                    salon_mover(S, _md, -1 if e.key == pygame.K_UP else 1)
-                elif e.key == pygame.K_LEFT:
-                    pag = (pag - 1) % len(SALON_PAGINAS); sonar("ui_mover")
-                elif e.key == pygame.K_RIGHT:
-                    pag = (pag + 1) % len(SALON_PAGINAS); sonar("ui_mover")
-            elif e.type == pygame.MOUSEWHEEL:
-                S["scroll"] -= e.y * 2
-            elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
-                _hit = False
-                for _i, _r in filas_r:
-                    if _r.collidepoint(e.pos):
-                        S["sel"] = _i; salon_alternar(S); sonar("ui_aceptar"); _hit = True
-                        break
-                if _hit:
-                    pass
-                elif btn_pag_izq.collidepoint(e.pos):
-                    pag = (pag - 1) % len(SALON_PAGINAS); sonar("ui_mover")
-                elif btn_pag_der.collidepoint(e.pos):
-                    pag = (pag + 1) % len(SALON_PAGINAS); sonar("ui_mover")
-        nombre, modo = SALON_PAGINAS[pag]
-        lineas = lineas_salon() if modo == "campana" else []
-        pantalla.blit(fondo, (0, 0))
-        t = f_tit.render("Salón de Guardianes", True, (255, 170, 60))
-        pantalla.blit(t, t.get_rect(center=(w // 2, 60)))
-        sub = f_t.render(f"{nombre}  ({pag + 1}/{len(SALON_PAGINAS)})", True, (255, 220, 100))
-        pantalla.blit(sub, sub.get_rect(center=(w // 2, 105)))
-        flecha(btn_pag_izq, -1)
-        flecha(btn_pag_der, 1)
-        caja = pygame.Rect(40, 135, w - 80, h - 135 - 70)
-        pygame.draw.rect(pantalla, (32, 44, 36), caja, border_radius=8)
-        pygame.draw.rect(pantalla, (255, 170, 60), caja, 2, border_radius=8)
-        yy = caja.y + 18
-        for linea in lineas:
-            if linea == "":
-                yy += 14
-                continue
-            for parte in _ajustar(linea, f_t, caja.w - 40):
-                pantalla.blit(f_t.render(parte, True, (235, 235, 235)), (caja.x + 20, yy))
-                yy += 30
-        filas_r.clear()
-        salon_extra(pantalla, modo, caja, S, filas_r, f_t, f_p)
-        v = f_p.render({"record": "Izq/Der: modo  |  Arriba/Abajo: elegir  |  Enter o clic: ver tiempos por nivel  |  Esc: volver",
-                        "desafio": "Izq/Der: modo  |  Arriba/Abajo o rueda: desplazar  |  Esc: volver"}.get(
-                       modo, "Flechas o clic: cambiar de modo  |  Esc: volver"), True, (190, 190, 190))
-        pantalla.blit(v, v.get_rect(center=(w // 2, h - 30)))
-        pygame.display.flip()
-        reloj.tick(30)
-
 def tienda(pantalla, fuente):
     # Tienda de skins: devuelve None al volver, o 'salir' si se cierra la ventana.
-    w, h = pantalla.get_size()
-    f_tit = pygame.font.Font(None, 46)
-    f_s = pygame.font.Font(None, 34)
-    f_n = pygame.font.Font(None, 28)
-    f_p = pygame.font.Font(None, 22)
-    fondo = fondo_marca(w, h)
     pers = ("bombero", "vet")
     nombres = {"bombero": "Bombero", "vet": "Veterinaria"}
     col, sel, msg, msg_ok = 0, [0, 0], "", True
@@ -2488,44 +2191,7 @@ def tienda(pantalla, fuente):
                         msg_ok, msg = comprar_skin(p, i)
                     sonar("ui_tienda" if msg_ok else "ui_volver")
                     d = cargar_eco()
-        pantalla.blit(fondo, (0, 0))
-        t = f_tit.render("Tienda de personalización", True, (255, 170, 60))
-        pantalla.blit(t, t.get_rect(center=(w // 2, 50)))
-        s = f_s.render(f"EcoMonedas: {d.get('saldo', 0)}", True, (255, 220, 100))
-        pantalla.blit(s, s.get_rect(center=(w // 2, 92)))
-        ancho = (w - 90) // 2
-        for c, p in enumerate(pers):
-            caja = pygame.Rect(30 + c * (ancho + 30), 125, ancho, 310)
-            pygame.draw.rect(pantalla, (32, 44, 36), caja, border_radius=8)
-            pygame.draw.rect(pantalla, (255, 170, 60) if c == col else (90, 90, 90), caja, 2, border_radius=8)
-            pantalla.blit(f_n.render(nombres[p], True, (255, 255, 255)), (caja.x + 12, caja.y + 10))
-            eq = skin_equipada(p, d)
-            for i, (nom, precio, _) in enumerate(SKINS[p]):
-                r = pygame.Rect(caja.x + 10, caja.y + 44 + i * 62, ancho - 130, 56)
-                if i == sel[c]:
-                    fcol = (255, 87, 34) if c == col else (110, 80, 60)
-                else:
-                    fcol = (50, 60, 52)
-                pygame.draw.rect(pantalla, fcol, r, border_radius=6)
-                pantalla.blit(f_n.render(nom, True, (255, 255, 255)), (r.x + 8, r.y + 6))
-                if i == eq:
-                    est_txt, est_col = "Equipada", (120, 230, 120)
-                elif skin_comprada(p, i, d):
-                    est_txt, est_col = "Comprada", (200, 200, 200)
-                else:
-                    est_txt = f"{precio} EcoMonedas"
-                    est_col = (255, 90, 90) if d.get("saldo", 0) < precio else (255, 255, 255)
-                pantalla.blit(f_p.render(est_txt, True, est_col), (r.x + 8, r.y + 33))
-            _, spr = sprite_personaje(p, sel[c])
-            big = pygame.transform.scale(spr, (spr.get_width() * 5, spr.get_height() * 5))
-            pantalla.blit(big, big.get_rect(center=(caja.right - 60, caja.y + 150)))
-            pantalla.blit(f_p.render("Vista previa", True, (190, 190, 190)),
-                          f_p.render("Vista previa", True, (0, 0, 0)).get_rect(center=(caja.right - 60, caja.y + 60)))
-        if msg:
-            m = f_n.render(msg, True, (120, 230, 120) if msg_ok else (255, 90, 90))
-            pantalla.blit(m, m.get_rect(center=(w // 2, 462)))
-        ayuda = f_p.render("Flechas: elegir  |  Enter: comprar o equipar  |  Esc: volver", True, (190, 190, 190))
-        pantalla.blit(ayuda, ayuda.get_rect(center=(w // 2, h - 30)))
+        _ui_dibujar_tienda(pantalla, d, pers, nombres, col, sel, msg, msg_ok)
         pygame.display.flip()
         reloj.tick(30)
 
@@ -3310,18 +2976,6 @@ def arbol3_viejo(sup, x0, y0, v):
         sup.fill((120, 84, 50), (cx - 2, y0 + C3 - 9, 1, 9))
 
 
-def color_boton(activo):
-    # relleno del boton: naranja claro si esta seleccionado
-    return (255, 120, 60) if activo else (38, 56, 44)
-
-
-def rect_boton(r, activo):
-    # boton seleccionado: mas ancho y 2 px mas arriba
-    if not activo:
-        return r
-    return r.inflate(14, 0).move(0, -2)
-
-
 def sonar(nombre):
     """Reproduce un sonido de interfaz por el canal de efectos (no falla si no hay audio)."""
     try:
@@ -3683,6 +3337,374 @@ def _rects_menu(w, h, grupos, y0=132, pie=52, sep=8, gg=18):
         y += gg - sep
     return out
 
+# ======================= ESTILO UNICO "BRASA Y BOSQUE" =======================
+# Todas las pantallas de menu usan esta tabla: cambia un numero y cambia en todas.
+UI = dict(
+    panel=(22, 36, 28),
+    oro=(255, 170, 60), oro_hi=(255, 220, 120), oro_lo=(150, 90, 20),
+    brasa=(225, 110, 45), brasa_hi=(255, 160, 70), brasa_lo=(150, 60, 20),
+    bosque=(45, 70, 55), bosque_hi=(77, 110, 85), bosque_lo=(24, 40, 30),
+    texto=(235, 235, 225), ceniza=(205, 200, 185), humo=(120, 132, 122),
+    alerta=(210, 60, 50), vida=(90, 210, 110), negro=(8, 12, 10),
+)
+_UI_BOLSA = ("00001110000", "00010001000", "00010001000", "01111111110", "01111111110", "01111111110",
+             "01111111110", "01111111110", "01111111110", "01111111110", "00000000000")
+_UI_RELOJ = ("00011111000", "00110001100", "01100100110", "01100100110", "11000100011", "11000111011",
+             "11000000011", "01100000110", "01100000110", "00110001100", "00011111000")
+_UI_LLAMA = ("...1...", "..11...", "..111..", ".1111.1", ".11111.", "1111111", "1111111", ".11111.", "..111..")
+
+
+def _ui_iniciar():
+    """Registra los iconos nuevos (bolsa para Tienda, reloj para Duracion) una sola vez."""
+    if _SPRITES.get("ui_ok"):
+        return
+    _SPRITES["ui_ok"] = True
+    try:
+        ICONOS_EXTRA.setdefault("bolsa", _UI_BOLSA)
+        ICONOS_EXTRA.setdefault("reloj", _UI_RELOJ)
+    except Exception:
+        pass
+
+
+def _ui_fondo(pantalla, w, h):
+    """Fondo comun: el Chaco fijo con chispas flotando."""
+    import math
+    pantalla.blit(fondo_marca(w, h), (0, 0))
+    L = _SPRITES.get("ui_chispas")
+    if L is None or L[0] != (w, h):
+        rg = random.Random(7)
+        L = [(w, h), [[rg.uniform(0, w), rg.uniform(0, h), rg.uniform(0, 6.28), rg.uniform(0.2, 0.7)]
+                      for _ in range(28)]]
+        _SPRITES["ui_chispas"] = L
+    t = pygame.time.get_ticks() / 1000.0
+    for c in L[1]:
+        c[1] -= c[3]
+        if c[1] < -4:
+            c[1] = h + 4
+            c[0] = random.uniform(0, w)
+        a = 0.5 + 0.5 * math.sin(t * 2 + c[2])
+        pantalla.fill((255, int(150 + 80 * a), int(40 + 40 * a)),
+                      (int(c[0] + math.sin(t * 0.8 + c[2]) * 12), int(c[1]), 3, 3))
+
+
+def _ui_panel(pantalla, r, activo=True):
+    """Panel verde bosque con borde dorado, linea oscura interior y remaches."""
+    o, oc = (UI["oro"], UI["oro_lo"]) if activo else ((120, 105, 70), (70, 60, 40))
+    _cu_escalon(pantalla, r.inflate(6, 6), oc, 4)
+    _cu_escalon(pantalla, r, o, 4)
+    _cu_escalon(pantalla, r.inflate(-6, -6), UI["negro"], 3)
+    ip = r.inflate(-12, -12)
+    pantalla.blit(_cu_fondo_panel(ip.w, ip.h), ip)
+    for rx, ry in ((r.x + 5, r.y + 5), (r.right - 6, r.y + 5), (r.x + 5, r.bottom - 6), (r.right - 6, r.bottom - 6)):
+        _cu_remache(pantalla, rx, ry, UI["oro_hi"] if activo else (150, 140, 110))
+
+
+def _ui_placa(pantalla, texto, cx, cy):
+    """Titulo en placa de madera con huellas a los lados."""
+    f = _fpx_menu(30)
+    t = f.render(texto, False, (255, 241, 201))
+    s = f.render(texto, False, (58, 28, 6))
+    r = pygame.Rect(0, 0, t.get_width() + 150, 52)
+    r.center = (cx, cy)
+    pantalla.blit(_cu_madera(r.w, r.h), r)
+    for sx in (r.x + 30, r.right - 30):
+        pantalla.blit(_cu_icono("paw", (255, 217, 160), 2), (sx - 16, r.centery - 16))
+    pantalla.blit(s, s.get_rect(center=(cx + 2, cy + 2)))
+    pantalla.blit(t, t.get_rect(center=(cx, cy)))
+    return r
+
+
+def _ui_tecla(pantalla, x, cy, tipo, f):
+    if tipo in ("esc", "enter"):
+        t = f.render("ESC" if tipo == "esc" else "ENTER", False, (255, 255, 255))
+        r = pygame.Rect(x, cy - 14, t.get_width() + 16, 28)
+        _cu_boton_px(pantalla, r, (70, 74, 90), (140, 146, 170), (44, 47, 60), (18, 18, 24))
+        pantalla.blit(t, t.get_rect(center=r.center))
+        return r.right
+    return _cu_tecla(pantalla, x, cy, tipo, f)
+
+
+def _ui_barra(pantalla, w, h, teclas):
+    """Barra de madera inferior con teclas dibujadas: [("ud", "Elegir"), ("enter", "Aceptar"), ("esc", "Volver")]."""
+    f = _fpx_menu(14)
+    tot = 0
+    for tipo, lab in teclas:
+        kw = 44 if tipo in ("lr", "ud") else f.size("ESC" if tipo == "esc" else "ENTER")[0] + 16
+        tot += kw + 8 + f.size(lab)[0] + 22
+    barra = pygame.Rect(0, h - 58, max(300, tot + 10), 44)
+    barra.centerx = w // 2
+    pantalla.blit(_cu_madera(barra.w, barra.h), barra)
+    x = barra.x + 16
+    for tipo, lab in teclas:
+        xr = _ui_tecla(pantalla, x, barra.centery, tipo, f)
+        t = f.render(lab, False, (255, 240, 205))
+        pantalla.blit(t, (xr + 8, barra.centery - t.get_height() // 2))
+        x = xr + 8 + t.get_width() + 22
+
+
+def _ui_llama(pantalla, x, cy, col):
+    for yy, fila in enumerate(_UI_LLAMA):
+        for xx, v in enumerate(fila):
+            if v == "1":
+                pantalla.fill(col, (x + xx * 2, cy - 9 + yy * 2, 2, 2))
+
+
+def _ui_boton(pantalla, r, texto, sel=False, pres=False, icono=None, sub=None, sub_col=None,
+              bloq=False, principal=False, llamas=None):
+    """Boton pixel art comun. Seleccionado: brasa con aro dorado y sube 2 px. Presionado: se hunde 3 px."""
+    _ui_iniciar()
+    rr = r.copy()
+    if pres:
+        rr.y += 3
+        rr.h -= 3
+    elif sel:
+        rr.y -= 2
+    if bloq:
+        base, hi, lo, bor, ct, cs = (60, 68, 62), (84, 94, 86), (38, 44, 40), UI["negro"], UI["humo"], UI["humo"]
+    elif sel:
+        base, hi, lo, bor, ct, cs = UI["brasa"], UI["brasa_hi"], UI["brasa_lo"], (58, 24, 8), (255, 255, 245), (255, 232, 205)
+    elif principal:
+        base, hi, lo, bor, ct, cs = (190, 90, 35), (235, 140, 60), (120, 50, 18), (58, 24, 8), (255, 250, 235), (255, 225, 190)
+    else:
+        base, hi, lo, bor, ct, cs = UI["bosque"], UI["bosque_hi"], UI["bosque_lo"], UI["negro"], UI["texto"], UI["ceniza"]
+    if sel and not bloq:
+        _cu_escalon(pantalla, rr.inflate(12, 12), UI["oro"], 4)
+    _cu_boton_px(pantalla, rr, base, hi, lo, bor)
+    b = 3 if rr.h >= 56 else 2
+    x = rr.x + 14
+    ic = None
+    nom = "lock" if bloq else icono
+    if nom:
+        try:
+            ic = _icono_px(nom, ct, (30, 14, 6), b)
+        except (KeyError, IndexError, TypeError):
+            ic = None
+    if ic is not None:
+        pantalla.blit(ic, (x, rr.centery - ic.get_height() // 2))
+        x += ic.get_width() + 14
+    der = rr.right - 14
+    if llamas is not None:
+        enc = (255, 230, 120) if sel else UI["oro"]
+        apag = (110, 50, 25) if sel else (70, 90, 76)
+        for k in range(3):
+            _ui_llama(pantalla, der - 58 + k * 20, rr.centery, enc if k < llamas else apag)
+        der -= 66
+    ancho = max(40, der - x)
+    if sub:
+        tam = max(14, min(24, int(rr.h * 0.30)))
+    else:
+        tam = max(14, min(26, int(rr.h * 0.40)))
+        if principal:
+            tam = min(34, int(tam * 1.25))
+    f = _fpx_menu(tam)
+    while f.size(texto)[0] > ancho and tam > 11:
+        tam -= 1
+        f = _fpx_menu(tam)
+    tt = f.render(texto, False, ct)
+    ts = f.render(texto, False, (20, 10, 4))
+    if not sub:
+        tx = x + max(0, (ancho - tt.get_width()) // 2)
+        ty = rr.centery - tt.get_height() // 2
+        pantalla.blit(ts, (tx + 1, ty + 1))
+        pantalla.blit(tt, (tx, ty))
+        return
+    sam = max(12, tam - 7)
+    fs = _fpx_menu(sam)
+    maxl = 2 if rr.h >= 76 else 1
+    while maxl == 1 and fs.size(sub)[0] > ancho and sam > 11:
+        sam -= 1
+        fs = _fpx_menu(sam)
+    lin = _ajustar(sub, fs, ancho)[:maxl]
+    th, sh = tt.get_height(), fs.get_height()
+    ty = rr.centery - (th + 3 + len(lin) * sh) // 2
+    pantalla.blit(ts, (x + 1, ty + 1))
+    pantalla.blit(tt, (x, ty))
+    for k, l in enumerate(lin):
+        pantalla.blit(fs.render(l, False, sub_col or cs), (x, ty + th + 3 + k * sh))
+
+
+def _ui_vecino(rects, sel, dx, dy):
+    """Navegacion con flechas sobre una cuadricula de botones."""
+    cx, cy = rects[sel].center
+    mejor, mp = None, None
+    for i, r in enumerate(rects):
+        if i == sel:
+            continue
+        ox, oy = r.centerx - cx, r.centery - cy
+        if dy:
+            if oy * dy <= 0:
+                continue
+            p = abs(oy) + 0.6 * abs(ox)
+        else:
+            if ox * dx <= 0:
+                continue
+            p = abs(ox) + 2 * abs(oy)
+        if mp is None or p < mp:
+            mejor, mp = i, p
+    if mejor is None:
+        if dy:
+            return 0 if dy > 0 else len(rects) - 1
+        return sel
+    return mejor
+
+
+def _ui_rects_principal(w, h, n):
+    """Menu principal: una columna de botones agrupados (Jugar y Modos / cuatro centrales / Como jugar y Salir)."""
+    if n == 8:
+        return _rects_menu(w, h, (2, 4, 2))
+    return _rects_menu(w, h, (n,))
+
+
+def _ui_dibujar_principal(pantalla, rects, opciones, sel, pres):
+    _ui_iniciar()
+    icos = {"Tienda": "bolsa"}
+    for i in [j for j in range(len(rects)) if j != sel] + [sel]:
+        op = opciones[i]
+        _dibujar_boton_px(pantalla, rects[i], op, i == sel, i == pres, False, i, False, icos.get(op, op))
+    _cursor_px(pantalla, rects[sel], pygame.time.get_ticks())
+
+
+def _ui_ayuda(pantalla, lineas):
+    """Pantalla 'Como jugar': panel verde con el texto alineado a la izquierda."""
+    w, h = pantalla.get_size()
+    f = _fpx_menu(16)
+    pw = max(360, min(980, w - 80))
+    r = pygame.Rect((w - pw) // 2, 128, pw, max(200, h - 128 - 64))
+    _ui_panel(pantalla, r)
+    pantalla.set_clip(r.inflate(-24, -24))
+    y = r.y + 26
+    for l in lineas[:-1]:
+        for parte in _ajustar(l, f, r.w - 70):
+            pantalla.blit(f.render(parte, False, UI["texto"]), (r.x + 34, y))
+            y += 22
+        y += 6
+    pantalla.set_clip(None)
+    fin = f.render(lineas[-1], False, UI["oro_hi"])
+    pantalla.blit(fin, fin.get_rect(center=(w // 2, r.bottom + 22)))
+
+
+def _ui_geo_lista(w, h, n):
+    top = 108
+    libre = h - top - 74 - 56
+    gap = 12
+    ch = max(54, min(88, (libre - 36 - (n - 1) * gap) // max(1, n)))
+    bw = max(320, min(720, w - 160))
+    x = (w - bw) // 2
+    rects = [pygame.Rect(x, top + 18 + i * (ch + gap), bw, ch) for i in range(n)]
+    panel = pygame.Rect(x - 24, top, bw + 48, n * ch + (n - 1) * gap + 36)
+    return panel, rects
+
+
+def _ui_dibujar_lista(pantalla, titulo, items, sel):
+    w, h = pantalla.get_size()
+    panel, rects = _ui_geo_lista(w, h, len(items))
+    _ui_fondo(pantalla, w, h)
+    _ui_placa(pantalla, titulo, w // 2, 54)
+    _ui_panel(pantalla, panel)
+    for i in [j for j in range(len(items)) if j != sel] + [sel]:
+        it = items[i]
+        _ui_boton(pantalla, rects[i], it["texto"], i == sel, False, it.get("icono"), it.get("sub"), None,
+                  it.get("bloq", False), False, it.get("llamas"))
+    _ui_barra(pantalla, w, h, [("ud", "Elegir"), ("enter", "Aceptar"), ("esc", "Volver")])
+
+
+def _ui_elegir(pantalla, titulo, items, sel0=0):
+    """Lista vertical de tarjetas. Devuelve el indice elegido, None (Esc) o 'salir' (cierra la ventana)."""
+    w, h = pantalla.get_size()
+    _, rects = _ui_geo_lista(w, h, len(items))
+    sel = max(0, min(sel0, len(items) - 1))
+    reloj = pygame.time.Clock()
+    while True:
+        elegido = None
+        for e in pygame.event.get():
+            if e.type == pygame.QUIT:
+                return "salir"
+            if e.type == pygame.KEYDOWN:
+                if e.key == pygame.K_ESCAPE:
+                    sonar("ui_volver")
+                    return None
+                elif e.key == pygame.K_UP:
+                    sel = (sel - 1) % len(items); sonar("ui_mover")
+                elif e.key == pygame.K_DOWN:
+                    sel = (sel + 1) % len(items); sonar("ui_mover")
+                elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                    elegido = sel
+            elif e.type == pygame.MOUSEMOTION:
+                for i, r in enumerate(rects):
+                    if r.collidepoint(e.pos):
+                        if sel != i:
+                            sonar("ui_mover")
+                        sel = i
+            elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
+                for i, r in enumerate(rects):
+                    if r.collidepoint(e.pos):
+                        sel = i
+                        elegido = i
+        if elegido is not None:
+            if items[elegido].get("bloq"):
+                sonar("ui_volver")
+            else:
+                sonar("ui_aceptar")
+                return elegido
+        _ui_dibujar_lista(pantalla, titulo, items, sel)
+        pygame.display.flip()
+        reloj.tick(30)
+
+
+def _ui_dibujar_tienda(pantalla, d, pers, nombres, col, sel, msg, msg_ok):
+    w, h = pantalla.get_size()
+    _ui_fondo(pantalla, w, h)
+    _ui_placa(pantalla, "Tienda de personalización", w // 2, 50)
+    f_m = _fpx_menu(20)
+    txt = "EcoMonedas: " + str(d.get("saldo", 0))
+    tm = f_m.render(txt, False, (255, 241, 201))
+    mon = pygame.Rect(0, 0, tm.get_width() + 60, 34)
+    mon.center = (w // 2, 100)
+    pantalla.blit(_cu_madera(mon.w, mon.h), mon)
+    pantalla.blit(f_m.render(txt, False, (58, 28, 6)), tm.get_rect(center=(mon.centerx + 2, mon.centery + 2)))
+    pantalla.blit(tm, tm.get_rect(center=mon.center))
+    top = 128
+    ancho = (w - 90) // 2
+    alto = max(300, h - top - 78 - 30)
+    f_n = _fpx_menu(22)
+    for c, p in enumerate(pers):
+        caja = pygame.Rect(30 + c * (ancho + 30), top, ancho, alto)
+        _ui_panel(pantalla, caja, c == col)
+        pantalla.blit(f_n.render(nombres[p], False, UI["oro"]), (caja.x + 24, caja.y + 22))
+        n = len(SKINS[p])
+        rh = max(40, min(60, (alto - 76) // n - 8))
+        eq = skin_equipada(p, d)
+        saldo = d.get("saldo", 0)
+        for i, (nom, precio, _) in enumerate(SKINS[p]):
+            r = pygame.Rect(caja.x + 24, caja.y + 56 + i * (rh + 8), caja.w - 48 - 160, rh)
+            if i == eq:
+                est_txt, est_col = "Equipada", UI["vida"]
+            elif skin_comprada(p, i, d):
+                est_txt, est_col = "Comprada", UI["ceniza"]
+            else:
+                est_txt = str(precio) + " EcoMonedas"
+                est_col = UI["oro_hi"]
+                if saldo < precio:
+                    est_txt += "  (faltan " + str(precio - saldo) + ")"
+                    est_col = (255, 120, 110)
+            _ui_boton(pantalla, r, nom, i == sel[c] and c == col, False, None, est_txt, est_col)
+            if i == sel[c] and c != col:
+                pygame.draw.rect(pantalla, UI["oro_lo"], r.inflate(8, 8), 2)
+        vent = pygame.Rect(caja.right - 24 - 148, caja.y + 56, 148, caja.h - 56 - 28)
+        _cu_escalon(pantalla, vent.inflate(4, 4), UI["negro"], 3)
+        _cu_escalon(pantalla, vent, UI["bosque_lo"], 3)
+        tv = _fpx_menu(13).render("Vista previa", False, UI["ceniza"])
+        pantalla.blit(tv, tv.get_rect(midtop=(vent.centerx, vent.y + 8)))
+        _, spr = sprite_personaje(p, sel[c])
+        k = max(1, min((vent.w - 16) // spr.get_width(), (vent.h - 44) // spr.get_height()))
+        big = pygame.transform.scale(spr, (spr.get_width() * k, spr.get_height() * k))
+        pantalla.blit(big, big.get_rect(center=(vent.centerx, vent.y + 28 + (vent.h - 28) // 2)))
+    if msg:
+        m = _fpx_menu(18).render(msg, False, UI["vida"] if msg_ok else UI["alerta"])
+        pantalla.blit(m, m.get_rect(center=(w // 2, top + alto + 14)))
+    _ui_barra(pantalla, w, h, [("lr", "Personaje"), ("ud", "Elegir"), ("enter", "Comprar / equipar"), ("esc", "Volver")])
+
+
 def menu_principal(pantalla, fuente):
     # Pantalla de titulo. Devuelve True para jugar, False para salir.
     f_tit = _fpx_menu(52)
@@ -3694,7 +3716,7 @@ def menu_principal(pantalla, fuente):
         "Eres el bombero forestal de los Bosques de Yacuiba.",
         "Clic izquierdo: cortafuegos (frena el avance del fuego).",
         "Clic derecho: mochila de agua (apaga una celda en llamas).",
-        "El fuego avanza solo. P: pausa  |  Enter: adelantar el fuego (depuración).",
+        "El fuego avanza solo. P: pausa.",
         "Retroceso: deshacer la última acción  |  R: reiniciar.",
         "Bombero: flechas.  Veterinaria: W A S D.  El modo se elige al pulsar Jugar.",
         "Veterinaria: E recoge o suelta un animal. Llévalos al refugio (zona verde).",
@@ -3709,7 +3731,7 @@ def menu_principal(pantalla, fuente):
     for y in range(h):
         t = y / h
         pygame.draw.line(fondo, (int(15 + 90 * t), int(40 - 10 * t), int(25 - 10 * t)), (0, y), (w, y))
-    rects = _rects_menu(w, h, (2, 4, 2) if len(opciones) == 8 else (len(opciones),))
+    rects = _ui_rects_principal(w, h, len(opciones))
     reloj = pygame.time.Clock()
     sel = 0
     ayuda = False
@@ -3735,14 +3757,14 @@ def menu_principal(pantalla, fuente):
             if e.type == pygame.KEYDOWN:
                 if e.key == pygame.K_ESCAPE:
                     return False
-                elif e.key == pygame.K_LEFT:
+                elif e.key in (pygame.K_MINUS, pygame.K_KP_MINUS):
                     cambiar_volumen(-0.1)
-                elif e.key == pygame.K_RIGHT:
+                elif e.key in (pygame.K_PLUS, pygame.K_KP_PLUS, pygame.K_EQUALS):
                     cambiar_volumen(0.1)
-                elif e.key == pygame.K_UP:
-                    sel = (sel - 1) % len(opciones); sonar("ui_mover")
-                elif e.key == pygame.K_DOWN:
-                    sel = (sel + 1) % len(opciones); sonar("ui_mover")
+                elif e.key in (pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT):
+                    sel = _ui_vecino(rects, sel, int(e.key == pygame.K_RIGHT) - int(e.key == pygame.K_LEFT),
+                                     int(e.key == pygame.K_DOWN) - int(e.key == pygame.K_UP))
+                    sonar("ui_mover")
                 elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                     accion = sel
             elif e.type == pygame.MOUSEMOTION:
@@ -3811,7 +3833,7 @@ def menu_principal(pantalla, fuente):
                 if salon(pantalla, fuente) == "salir":
                     return False
             elif op == "Cuaderno de Guardianes":
-                if cuaderno(pantalla, fuente) == "salir":
+                if cuaderno(pantalla, fuente, desde_menu=True) == "salir":
                     return False
             elif op == "Tienda":
                 if tienda(pantalla, fuente) == "salir":
@@ -3839,13 +3861,10 @@ def menu_principal(pantalla, fuente):
         centrado("GUARDIANES DEL CHACO", f_tit, (255, 170, 60), 60); llamas_logo(pantalla, f_tit, w, 60)
         centrado("Gran Chaco boliviano - Tarija", f_sub, (230, 230, 230), 105)
         if ayuda:
-            for k, linea in enumerate(ayuda_txt):
-                centrado(linea, fuente, (240, 240, 240), 160 + k * 34)
+            _ui_ayuda(pantalla, ayuda_txt)
         else:
-            for i, r in enumerate(rects):
-                _dibujar_boton_px(pantalla, r, opciones[i], i == sel, i == _pres[0], "bloqueada" in opciones[i], i, False)
-            _cursor_px(pantalla, rects[sel], pygame.time.get_ticks())
-            centrado("Flechas + Enter, o usa el ratón", _fpx_menu(16), (150, 175, 160), h - 40)
+            _ui_dibujar_principal(pantalla, rects, opciones, sel, _pres[0])
+            centrado("Flechas + Enter, o usa el ratón", _fpx_menu(16), UI["ceniza"], h - 28)
         dibujar_barra_volumen(pantalla, 20, h - 46)
         pygame.display.flip()
         reloj.tick(30)
@@ -3914,14 +3933,12 @@ CUENTA_RONDAS = 15                           # ticks de la cuenta regresiva (~30
 TICK_MS = {"inicial": 3000, "avanzada": 2500, "critica": 2000}   # ritmo del fuego en tiempo real
 
 TANQUE_BASE = 6              # cargas de agua del bombero
-TANQUE_DESAFIO = 3           # Desafío: tanque reducido
 LIMITE_DESAFIO = 40          # Desafío: rondas máximas para cumplir la misión
 
 def tanque_max():
     return TANQUE_BASE
 
 TANQUE_G_BASE = 8            # cargas de la manguera (tanque propio, aparte de la mochila)
-TANQUE_G_DESAFIO = 4         # Desafío: manguera reducida
 
 def tanque_g_max():
     return TANQUE_G_BASE
@@ -3999,11 +4016,7 @@ INICIO_TXT = {
 }
 
 def dialogos_inicio(est):
-    b, v = INICIO_TXT[nivel_actual()["id"]]
     return   # el inicio lo presenta cuadro_grande (intro_nivel)
-    decir(est, "b", b, "inicio")
-    if v:
-        decir(est, "v", v, "inicio")
 
 def nuevo_dialogo():
     return dict(cola=[], actual=None, t_ini=0, t_ultimo=-99999, crit={})
@@ -4486,13 +4499,6 @@ def dibujar_fx(pantalla, est):
             pygame.draw.rect(pantalla, col, (cx - 4, py - 1, 9, 3))
             pygame.draw.rect(pantalla, (230, 255, 235), (cx - 1, py - 4, 1, 3))
             pygame.draw.circle(pantalla, col, (cx, py), 8 + int(4 * f), 1)
-    if False and ahora < est.get("t_prot_fin", 0):   # sustituido por el aura de equipo_termico_dibujar
-        p = est.get("vis", {}).get("b")
-        if p:
-            cx, cy = int(p[0] * CELDA + CELDA // 2), int(p[1] * CELDA + CELDA // 2)
-            r = 14 + int(3 * abs(math.sin(ahora / 150)))
-            pygame.draw.circle(pantalla, (255, 220, 80), (cx, cy), r + 3, 1)
-            pygame.draw.circle(pantalla, (255, 130, 20), (cx, cy), r, 2)
 
 
 def dibujar_corazon(pantalla, x, y, col, esc=1):
@@ -5168,8 +5174,8 @@ def habilidad(est, tecla, desde_ia=False):
             est["msg"] = "Conocimiento silvestre: sin ficha para esa especie"; return
         est["t_conoc"] = ahora
         est.setdefault("conocidas", set()).add(a[3])
-        desbloquear(est, "fauna:" + a[3])
-        equipo_vet_activar(est, "k", [(a[0], a[1])]); fx_nuevo(est, "lupa", a[0], a[1], 1200, (255, 235, 120)); est["ficha_act"] = (ficha[0], ficha[1], ahora + DUR_FICHA_MS)
+        _fauna_nueva = ("fauna:" + a[3]) not in CUAD["abiertas"]; desbloquear(est, "fauna:" + a[3])
+        equipo_vet_activar(est, "k", [(a[0], a[1])]); fx_nuevo(est, "lupa", a[0], a[1], 1200, (255, 235, 120)); est["ficha_act"] = (ficha[0], ficha[1], ahora + (AVISO_CONOC_MS if _fauna_nueva else 0))
         est["msg"] = "Conocimiento silvestre: " + ficha[0] + " identificado"
         _s = AJ["snd"].get("conocimiento")
         if _s:
@@ -5295,6 +5301,8 @@ def _hilo_tick(paso, pend, res):
 ESTR2, ESTR3, ESTR_RONDAS = 0.55, 0.75, 30
 BONO_RONDAS_TOPE, BONO_RONDA_PTS = 40, 3
 
+ESCALA_PUNTOS = 5   # multiplica el puntaje final de la partida
+
 def evaluar(est):
     salvos = sum(1 for a in est["animales"] if a[2] == "salvo")
     total = len(est["animales"])
@@ -5316,7 +5324,7 @@ def evaluar(est):
     if MODO_ESP["id"] == "supervivencia":
         puntos = salvos * 100 + max(0, 40 - est["ronda"]) * 5
     return dict(salvos=salvos, total=total, bosque=bosque, estrellas=estrellas,
-                puntos=puntos, ronda=est["ronda"], focos=est["estado"].count(2),
+                puntos=puntos * ESCALA_PUNTOS, ronda=est["ronda"], focos=est["estado"].count(2),
                 titulo=("MISION CUMPLIDA" if cumplida
                         else "MISION FALLIDA: meta no alcanzada"))
 
@@ -5774,12 +5782,13 @@ def vista_imagen_resultados(pantalla, est, ev):
 
 # IA del compañero: tres niveles (spec 9.3). Valores ajustables.
 IA_PESO_REFUGIO = 1.0      # Experto: peso de la cercania al refugio al elegir foco
+_HAB_VET_TODAS = (pygame.K_q, pygame.K_x, pygame.K_k)   # senal, rastreo, conocimiento
 IA_NIVELES = {
-    "asistente": dict(nombre="Asistente", apoyo_agua=4, apoyo_vida=80, mang_min=None, hab_vet=(),
+    "asistente": dict(nombre="Asistente", apoyo_agua=4, apoyo_vida=80, mang_min=3, hab_vet=_HAB_VET_TODAS,
                       desc="Te apoya a ti: ataca los focos cercanos a ti y te cuida más seguido."),
-    "equilibrado": dict(nombre="Equilibrado", apoyo_agua=2, apoyo_vida=60, mang_min=3, hab_vet=(),
+    "equilibrado": dict(nombre="Equilibrado", apoyo_agua=2, apoyo_vida=60, mang_min=3, hab_vet=_HAB_VET_TODAS,
                         desc="Combina ayuda y decisiones propias. Usa la manguera."),
-    "experto": dict(nombre="Experto", apoyo_agua=2, apoyo_vida=60, mang_min=2, hab_vet=(pygame.K_q,),
+    "experto": dict(nombre="Experto", apoyo_agua=2, apoyo_vida=60, mang_min=2, hab_vet=_HAB_VET_TODAS,
                     desc="Prioriza lo que amenaza el refugio y a los animales en peligro."),
 }
 MODO.setdefault("dif", "equilibrado")
@@ -5814,15 +5823,30 @@ def ia_hab_bombero(est, fuegos):
     habilidad(est, pygame.K_g, desde_ia=True)
     return est.get("t_mang") != t0
 
-def ia_hab_vet(est):
-    """Senal de auxilio de la IA, segun el nivel."""
+def ia_hab_vet(est, ahora=None):
+    """Habilidades de la veterinaria IA (todas las dificultades y modos):
+    Senal: si hay algun animal herido, aislado o asustado.
+    Rastreo: si va libre y no tiene ningun animal libre cerca.
+    Conocimiento: si hay un animal a su alcance (con pausa de 4 s entre intentos)."""
     usa = ia_param("hab_vet")
     if not usa:
         return
+    if ahora is None:
+        ahora = pygame.time.get_ticks()
     vx, vy = est["vx"], est["vy"]
     if pygame.K_q in usa and estado_hab(est, "t_senal", CD_SENAL_MS) == "listo":
-        if "aislado" in estados_fauna(est):
+        if any(st in ("herido", "aislado", "asustado") for st in estados_fauna(est)):
             habilidad(est, pygame.K_q, desde_ia=True)
+    if pygame.K_x in usa and est["carga"] is None and estado_hab(est, "t_rastreo", CD_RASTREO_MS) == "listo":
+        libres = [a for a in est["animales"] if a[2] == "libre"]
+        if libres and not any((a[0] - vx) ** 2 + (a[1] - vy) ** 2 <= (RASTREO_R // 2) ** 2 for a in libres):
+            habilidad(est, pygame.K_x, desde_ia=True)
+    if (pygame.K_k in usa and estado_hab(est, "t_conoc", CD_CONOC_MS) == "listo"
+            and ahora - est.get("t_ia_conoc", 0) >= 4000):
+        if any((a[0] - vx) ** 2 + (a[1] - vy) ** 2 <= CONOC_R ** 2 and ("fauna:" + a[3]) not in CUAD["abiertas"]
+               for a in est["animales"]):
+            est["t_ia_conoc"] = ahora
+            habilidad(est, pygame.K_k, desde_ia=True)
 
 def ia_prioridad_animales(est, libres):
     """Experto: atiende primero a los animales en peligro (si hay); el resto, todos los libres."""
@@ -5837,63 +5861,19 @@ _ICO_DIF = {"asistente": "vet", "equilibrado": "dos", "experto": "bombero"}
 
 def seleccionar_dificultad(pantalla, fuente):
     """Devuelve la clave de dificultad, None si vuelve, 'salir' si cierra."""
-    f_tit = _fpx_menu(40)
-    w, h = pantalla.get_size()
     claves = list(IA_NIVELES)
-    bw = max(300, min(640, w - 160))
-    rects = [pygame.Rect((w - bw) // 2, 250 + i * 86, bw, 64) for i in range(len(claves))]
-    sel = claves.index(MODO.get("dif")) if MODO.get("dif") in claves else 1
-    reloj = pygame.time.Clock()
-    while True:
-        for e in pygame.event.get():
-            if e.type == pygame.QUIT:
-                return "salir"
-            if e.type == pygame.KEYDOWN:
-                if e.key == pygame.K_ESCAPE:
-                    sonar("ui_volver")
-                    return None
-                elif e.key == pygame.K_UP:
-                    sel = (sel - 1) % len(claves); sonar("ui_mover")
-                elif e.key == pygame.K_DOWN:
-                    sel = (sel + 1) % len(claves); sonar("ui_mover")
-                elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                    sonar("ui_aceptar")
-                    return claves[sel]
-            elif e.type == pygame.MOUSEMOTION:
-                for i, r in enumerate(rects):
-                    if r.collidepoint(e.pos):
-                        if sel != i:
-                            sonar("ui_mover")
-                        sel = i
-            elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
-                for i, r in enumerate(rects):
-                    if r.collidepoint(e.pos):
-                        sonar("ui_aceptar"); return claves[i]
-        pantalla.blit(fondo_marca(w, h), (0, 0))
-        t = f_tit.render("Dificultad del compañero", False, (255, 170, 60))
-        t_s = f_tit.render("Dificultad del compañero", False, (90, 30, 10))
-        pantalla.blit(t_s, t_s.get_rect(center=(w // 2 + 3, 173)))
-        pantalla.blit(t, t.get_rect(center=(w // 2, 170)))
-        for i, r in enumerate(rects):
-            _ico = _ICO_DIF.get(claves[i])
-            _dibujar_boton_px(pantalla, r, IA_NIVELES[claves[i]]["nombre"], i == sel, False, False, i, False,
-                              _ico if _ico in ICONOS_MENU else None)
-        _cursor_px(pantalla, rects[sel], pygame.time.get_ticks())
-        f_d = _fpx_menu(18)
-        lin = _ajustar(IA_NIVELES[claves[sel]]["desc"], f_d, bw - 20)
-        y_d = 250 + 3 * 86 + 18
-        panel = pygame.Rect((w - bw) // 2 - 10, y_d - 14, bw + 20, 26 * len(lin) + 14)
-        velo = pygame.Surface(panel.size, pygame.SRCALPHA)
-        velo.fill((10, 14, 12, 205))
-        pantalla.blit(velo, panel)
-        pygame.draw.rect(pantalla, (90, 120, 95), panel, 1)
-        for k, l in enumerate(lin):
-            s = f_d.render(l, False, (235, 235, 235))
-            pantalla.blit(s, s.get_rect(center=(w // 2, y_d + 26 * k)))
-        v = _fpx_menu(16).render("Arriba/Abajo: elegir   Enter: continuar   Esc: volver", False, (150, 175, 160))
-        pantalla.blit(v, v.get_rect(center=(w // 2, h - 40)))
-        pygame.display.flip()
-        reloj.tick(30)
+    items = []
+    for k, c in enumerate(claves):
+        ico = _ICO_DIF.get(c)
+        items.append(dict(texto=IA_NIVELES[c]["nombre"], sub=IA_NIVELES[c]["desc"],
+                          icono=ico if ico in ICONOS_MENU else None, llamas=k + 1))
+    sel0 = claves.index(MODO.get("dif")) if MODO.get("dif") in claves else 1
+    i = _ui_elegir(pantalla, "Dificultad del compañero", items, sel0)
+    if i == "salir":
+        return "salir"
+    if i is None:
+        return None
+    return claves[i]
 
 def elegir_dificultad_modo(pantalla, fuente, m):
     """Tras elegir el modo: en solitario pide la dificultad. Devuelve m, None (volver) o 'salir'."""
@@ -5958,6 +5938,45 @@ def ia_veterinaria(est, ahora):
     if estado[meta[1] * n + meta[0]] == 5:
         est["t_movv"] = ahora + 110    # vadear el rio es mas lento
 
+def ia_hab_extra_bombero(est, fuegos, ahora):
+    """Torre y cortafuegos de la IA bombero (todas las dificultades y modos).
+    Torre: cada vez que esta lista (marca los focos del radio de vigilancia).
+    Cortafuegos: si hay fuego cerca del refugio, pone uno en una celda de vegetacion
+    al alcance, pegada a un foco y entre ese foco y el refugio."""
+    if estado_hab(est, "t_torre", CD_TORRE_MS) == "listo":
+        habilidad(est, pygame.K_t, desde_ia=True)
+    if ahora - est["t_cf"] < CD_CORTAFUEGO_MS:
+        return
+    n, estado = est["n"], est["estado"]
+    bx, by = est["bx"], est["by"]
+    rx, ry, rw, rh = est["refugio"]
+    cx, cy = rx + rw / 2, ry + rh / 2
+
+    def d_ref(x, y):
+        return (x - cx) ** 2 + (y - cy) ** 2
+    amenaza = sorted((f for f in fuegos if d_ref(f[0], f[1]) <= (ZONA_ALERTA + 6) ** 2),
+                     key=lambda f: d_ref(f[0], f[1]))[:25]
+    if not amenaza:
+        return
+    r = ALCANCE - 1
+    mejor = None
+    for y in range(max(0, by - r), min(n, by + r + 1)):
+        for x in range(max(0, bx - r), min(n, bx + r + 1)):
+            if estado[y * n + x] != 1 or (x - bx) ** 2 + (y - by) ** 2 > r * r:
+                continue
+            if rx <= x < rx + rw and ry <= y < ry + rh:
+                continue
+            dr = d_ref(x, y)
+            for fx, fy in amenaza:
+                df = (x - fx) ** 2 + (y - fy) ** 2
+                if df <= 4 and dr < d_ref(fx, fy) and (mejor is None or (df, dr) < mejor[0]):
+                    mejor = ((df, dr), x, y)
+    if mejor is None:
+        return
+    est["pend"].append(("CORTAFUEGO", mejor[1], mejor[2]))
+    est["t_cf"] = ahora
+
+
 def ia_bombero(est, ahora):
     """IA basica del bombero: va al foco mas cercano, se pone al alcance y lo apaga."""
     from collections import deque
@@ -5971,6 +5990,7 @@ def ia_bombero(est, ahora):
     if not fuegos:
         return
     ia_ordenar_focos(est, fuegos)
+    ia_hab_extra_bombero(est, fuegos, ahora)
     if ia_hab_bombero(est, fuegos):
         return
     if est["agua"] <= 0:
@@ -5994,6 +6014,8 @@ def ia_bombero(est, ahora):
             return any(0 <= c[0] + dx < n and 0 <= c[1] + dy < n and estado[(c[1] + dy) * n + c[0] + dx] == 5
                        for dy in range(-RIO_DIST, RIO_DIST + 1) for dx in range(-RIO_DIST, RIO_DIST + 1))
         return (c[0] - tx) ** 2 + (c[1] - ty) ** 2 <= (ALCANCE - 2) ** 2
+    # con la proteccion termica activa (y tiempo de sobra) el fuego deja de ser pared
+    protegido = ahora + 2000 < est.get("t_prot_fin", 0)
     prev = {(bx, by): None}
     cola = deque([(bx, by)])
     meta = None
@@ -6004,9 +6026,14 @@ def ia_bombero(est, ahora):
             break
         x, y = c
         for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-            if 0 <= nx < n and 0 <= ny < n and (nx, ny) not in prev and estado[ny * n + nx] != 2:
+            if 0 <= nx < n and 0 <= ny < n and (nx, ny) not in prev and (estado[ny * n + nx] != 2 or protegido):
                 prev[(nx, ny)] = c
                 cola.append((nx, ny))
+    if meta is None and not protegido:
+        # camino bloqueado por llamas: activar proteccion termica para cruzarlas
+        if estado_hab(est, "t_prot", CD_PROT_MS) == "listo":
+            habilidad(est, pygame.K_h, desde_ia=True)
+        return
     if meta is None or meta == (bx, by):
         return
     while prev[meta] != (bx, by):
@@ -6515,8 +6542,8 @@ PAUSA_HAB = [
     ("VETERINARIA", [("Rescate", "Rescate (E)", "Recoge o suelta un animal cercano. Llevalo al refugio.", None),
                      ("Apoyo", "Apoyo al bombero (F)", "A 2 celdas o menos le da +2 de agua y +15 de vida.", "apoyo"),
                      ("Rastreo", "Rastreo animal (X)", "Marca los animales que hay cerca.", "t_rastreo"),
-                     ("Senal", "Senal de auxilio (Q)", "Marca los animales aislados.", "t_senal"),
-                     ("Conocimiento", "Conocimiento silvestre (K)", "Identifica al animal cercano y abre su ficha.", "t_conoc")]),
+                     ("Senal", "Senal de auxilio (Q)", "Marca los animales heridos, aislados o asustados.", "t_senal"),
+                     ("Conocimiento", "Conocimiento silvestre (K)", "Identifica al animal cercano y guarda su ficha en el Cuaderno.", "t_conoc")]),
 ]
 
 def _rects_pausa(w, h):
@@ -6539,32 +6566,36 @@ def _recarga_pausa(est, clave):
 
 def _dibujar_pausa(pantalla, est, tab, sel, fondo, inicio):
     w, h = pantalla.get_size()
-    F = _SPRITES.setdefault("pausa_f", {})
+    F = _SPRITES.setdefault("pausa_f2", {})
     if not F:
-        F["t"] = pygame.font.Font(None, 40); F["s"] = pygame.font.Font(None, 26); F["p"] = pygame.font.Font(None, 22)
+        F["t"] = _fpx_menu(28); F["s"] = _fpx_menu(18); F["p"] = _fpx_menu(14)
     f_t, f_s, f_p = F["t"], F["s"], F["p"]
     pantalla.blit(fondo, (0, 0))
     velo = pygame.Surface((w, h), pygame.SRCALPHA); velo.fill((0, 0, 0, 200)); pantalla.blit(velo, (0, 0))
     marco, rt = _rects_pausa(w, h)
-    pygame.draw.rect(pantalla, (0, 0, 0), marco.move(4, 5), border_radius=8)
-    pygame.draw.rect(pantalla, (22, 36, 28), marco, border_radius=8)
-    pygame.draw.rect(pantalla, (255, 170, 60), marco, 3, border_radius=8)
-    pantalla.blit(f_t.render("COMO SE JUEGA" if inicio else "PAUSA", True, (255, 170, 60)), (marco.x + 24, marco.y + 12))
+    _ui_panel(pantalla, marco)
+    pantalla.blit(f_t.render("COMO SE JUEGA" if inicio else "PAUSA", False, UI["oro"]), (marco.x + 28, marco.y + 14))
     for i, r in enumerate(rt):
-        pygame.draw.rect(pantalla, (255, 170, 60) if i == tab else (40, 60, 48), r, border_radius=4)
-        t = f_p.render(f"{i + 1}  {PAUSA_TABS[i]}", True, (30, 20, 10) if i == tab else (220, 220, 220))
+        if i == tab:
+            _cu_boton_px(pantalla, r, UI["brasa"], UI["brasa_hi"], UI["brasa_lo"], (58, 24, 8))
+            ct = (255, 255, 245)
+        else:
+            _cu_boton_px(pantalla, r, UI["bosque"], UI["bosque_hi"], UI["bosque_lo"], UI["negro"])
+            ct = UI["texto"]
+        t = f_p.render(str(i + 1) + "  " + PAUSA_TABS[i], False, ct)
         pantalla.blit(t, t.get_rect(center=r.center))
-    x1 = marco.x + 24
-    x2 = marco.x + 24 + marco.w // 2
-    y0 = marco.y + 98
+    x1 = marco.x + 30
+    x2 = marco.x + 30 + marco.w // 2
+    y0 = marco.y + 100
+    mitad = marco.w // 2 - 54
     if tab == 0:
         def bloque(x, y, titulo, filas):
-            pantalla.blit(f_s.render(titulo, True, (255, 235, 190)), (x, y))
-            pygame.draw.line(pantalla, (255, 140, 40), (x, y + 20), (x + marco.w // 2 - 48, y + 20))
-            y += 28
+            pantalla.blit(f_s.render(titulo, False, UI["oro_hi"]), (x, y))
+            pygame.draw.line(pantalla, UI["oro"], (x, y + 22), (x + mitad, y + 22))
+            y += 32
             for tecla, texto in filas:
-                pantalla.blit(f_p.render(tecla, True, (255, 220, 100)), (x, y))
-                pantalla.blit(f_p.render(texto, True, (230, 230, 230)), (x + 110, y))
+                pantalla.blit(f_p.render(tecla, False, UI["oro_hi"]), (x, y))
+                pantalla.blit(f_p.render(texto, False, UI["texto"]), (x + 140, y))
                 y += 22
             return y + 10
         y = bloque(x1, y0, PAUSA_CTRL[0][0], PAUSA_CTRL[0][1])
@@ -6574,32 +6605,32 @@ def _dibujar_pausa(pantalla, est, tab, sel, fondo, inicio):
         for col, (titulo, filas) in enumerate(PAUSA_HAB):
             x = x1 if col == 0 else x2
             y = y0
-            pantalla.blit(f_s.render(titulo, True, (255, 235, 190)), (x, y))
-            pygame.draw.line(pantalla, (255, 140, 40), (x, y + 20), (x + marco.w // 2 - 48, y + 20))
-            y += 28
+            pantalla.blit(f_s.render(titulo, False, UI["oro_hi"]), (x, y))
+            pygame.draw.line(pantalla, UI["oro"], (x, y + 22), (x + mitad, y + 22))
+            y += 32
             for pref, nombre, desc, clave in filas:
                 dibujar_icono_hab(pantalla, pref, est, x, y + 2)
                 rec = _recarga_pausa(est, clave)
-                pantalla.blit(f_p.render(nombre + ("   " + rec if rec else ""), True, (255, 220, 100)), (x + 20, y))
-                for k, lin in enumerate(_ajustar(desc, f_p, marco.w // 2 - 80)[:2]):
-                    pantalla.blit(f_p.render(lin, True, (225, 225, 225)), (x + 20, y + 18 + 18 * k))
+                pantalla.blit(f_p.render(nombre + ("   " + rec if rec else ""), False, UI["oro_hi"]), (x + 20, y))
+                for k, lin in enumerate(_ajustar(desc, f_p, mitad - 30)[:2]):
+                    pantalla.blit(f_p.render(lin, False, UI["texto"]), (x + 20, y + 18 + 18 * k))
                 y += 58
     elif tab == 2:
-        pantalla.blit(f_s.render("ANIMALES DEL NIVEL", True, (255, 235, 190)), (x1, y0))
-        pygame.draw.line(pantalla, (255, 140, 40), (x1, y0 + 20), (x1 + marco.w // 2 - 48, y0 + 20))
-        y = y0 + 28
+        pantalla.blit(f_s.render("ANIMALES DEL NIVEL", False, UI["oro_hi"]), (x1, y0))
+        pygame.draw.line(pantalla, UI["oro"], (x1, y0 + 22), (x1 + mitad, y0 + 22))
+        y = y0 + 32
         for i_a, (a, st) in enumerate(zip(est["animales"], estados_fauna(est))):
             if i_a in est.get("tratados", ()) and st in ("herido", "aislado", "asustado"):
                 st = "atendido"
-            pantalla.blit(f_p.render(a[3].capitalize() + ": " + st, True, ESP_INFO[a[3]][1]), (x1, y)); y += 22
-        pantalla.blit(f_s.render("ESTADOS", True, (255, 235, 190)), (x2, y0))
-        pygame.draw.line(pantalla, (255, 140, 40), (x2, y0 + 20), (x2 + marco.w // 2 - 48, y0 + 20))
-        y = y0 + 28
+            pantalla.blit(f_p.render(a[3].capitalize() + ": " + st, False, ESP_INFO[a[3]][1]), (x1, y)); y += 22
+        pantalla.blit(f_s.render("ESTADOS", False, UI["oro_hi"]), (x2, y0))
+        pygame.draw.line(pantalla, UI["oro"], (x2, y0 + 22), (x2 + mitad, y0 + 22))
+        y = y0 + 32
         for lin in ("Herido: el fuego esta en su celda.", "Aislado: el fuego esta a 3 celdas o menos.",
                     "Asustado: el fuego esta a 8 celdas o menos.", "Tranquilo: el fuego esta lejos.",
                     "En evacuacion: va contigo hacia el refugio.", "A salvo: ya llego al refugio.",
                     "Los animales no mueren: si no pueden huir,", "quedan pendientes de rescate."):
-            pantalla.blit(f_p.render(lin, True, (225, 225, 225)), (x2, y)); y += 22
+            pantalla.blit(f_p.render(lin, False, UI["texto"]), (x2, y)); y += 22
     else:
         canales = [("mus", "Musica"), ("amb", "Ambiente (fuego, viento, aves)"), ("efx", "Efectos")]
         ancho = 300; x0 = marco.centerx - ancho // 2
@@ -6607,9 +6638,9 @@ def _dibujar_pausa(pantalla, est, tab, sel, fondo, inicio):
             y = y0 + 20 + i * 64
             _barra_vol(pantalla, x0, y, ancho, nom + "  " + str(int(round(AJ[c] * 100))) + "%", AJ[c], i == sel, AJ["mute"])
         if AJ["mute"]:
-            pantalla.blit(f_s.render("SILENCIADO (M)", True, (255, 120, 120)), (x0, y0 + 20 + 3 * 64))
+            pantalla.blit(f_s.render("SILENCIADO (M)", False, UI["alerta"]), (x0, y0 + 20 + 3 * 64))
     pie = "Tab o 1-4: pestanas   |   Esc, P o Enter: continuar" + ("   |   Audio: arriba/abajo canal, izq/der volumen, M silenciar" if tab == 3 else "")
-    pantalla.blit(f_p.render(pie, True, (200, 190, 150)), (marco.x + 24, marco.bottom - 28))
+    pantalla.blit(f_p.render(pie, False, UI["ceniza"]), (marco.x + 30, marco.bottom - 34))
 
 def pantalla_pausa(pantalla, est, fuente, inicio=False):
     """Pausa con ayuda en pestanas. Se abre con P y al empezar la partida."""
@@ -6662,10 +6693,7 @@ def pantalla_pausa(pantalla, est, fuente, inicio=False):
         if not inicio:
             _mp = pygame.mouse.get_pos()
             for _r, _t in ((b_menu, "Menú principal"), (b_salir, "Salir del juego")):
-                pygame.draw.rect(pantalla, (255, 87, 34) if _r.collidepoint(_mp) else (45, 66, 52), _r, border_radius=6)
-                pygame.draw.rect(pantalla, (255, 200, 120), _r, 2, border_radius=6)
-                _s = pygame.font.Font(None, 22).render(_t, True, (255, 255, 255))
-                pantalla.blit(_s, _s.get_rect(center=_r.center))
+                _ui_boton(pantalla, _r, _t, _r.collidepoint(_mp))
         pygame.display.flip()
         reloj.tick(30)
 
@@ -8245,22 +8273,20 @@ def main():
         cuenta_grande(pantalla, est, vista_w)
         carrera_hud(pantalla, vista_w)
         desafio_hud(pantalla, est, vista_w)
+        normal_hud(pantalla, est, vista_w)
         py += 50
         py = panel_resumen(pantalla, est, fuente_p, px, py)
         dibujar_minimapa(pantalla, est, n, px, py, vista_w, vista_h, (cam_x, cam_y), fuente_p)
         fa = est.get("ficha_act")
         if fa and pygame.time.get_ticks() < fa[2]:
-            ancho_f = vista_w - 80
-            partes = [("Conocimiento silvestre: " + fa[0], (255, 220, 100))]
-            for lin in fa[1]:
-                partes += [(p_, (235, 235, 235)) for p_ in _ajustar(lin, fuente_p, ancho_f - 24)]
-            alto_f = 16 + 20 * len(partes)
-            cuadro_f = pygame.Surface((ancho_f, alto_f), pygame.SRCALPHA)
+            t_f = fuente_p.render("Nuevo conocimiento desbloqueado: " + fa[0], True, (255, 220, 100))
+            r_f = pygame.Rect(0, 0, t_f.get_width() + 24, 30)
+            r_f.midtop = (vista_w // 2, 72)
+            cuadro_f = pygame.Surface(r_f.size, pygame.SRCALPHA)
             cuadro_f.fill((20, 30, 24, 230))
-            pantalla.blit(cuadro_f, (40, 80))
-            pygame.draw.rect(pantalla, (255, 170, 60), (40, 80, ancho_f, alto_f), 2)
-            for k_f, (t_f, c_f) in enumerate(partes):
-                pantalla.blit(fuente_p.render(t_f, True, c_f), (52, 88 + 20 * k_f))
+            pantalla.blit(cuadro_f, r_f.topleft)
+            pygame.draw.rect(pantalla, (255, 170, 60), r_f, 2)
+            pantalla.blit(t_f, (r_f.x + 12, r_f.y + 7))
         if est.get("ver_eval") and est.get("evaluacion"):
             dibujar_panel_final(pantalla, est, fuente, fuente_p)
         pygame.display.flip()
@@ -8552,7 +8578,7 @@ def salon(pantalla, fuente):
     S = {"modo": None, "sel": 0, "scroll": 0, "abiertas": set(), "seguir": False, "n": 0, "max": 0}
     filas_r = []
     caja = pygame.Rect(40, 144, w - 80, max(240, h - 144 - 64))
-    tw = max(120, min(200, (w - 200) // 3))
+    tw = max(120, min(180, (w - 200) // 3))
     tabs = [pygame.Rect(w // 2 - (3 * tw + 20) // 2 + i * (tw + 10), 86, tw, 38) for i in range(3)]
     flc = [pygame.Rect(tabs[0].x - 50, 86, 38, 38), pygame.Rect(tabs[2].right + 12, 86, 38, 38)]
     reloj = pygame.time.Clock()
@@ -8563,11 +8589,6 @@ def salon(pantalla, fuente):
         dir_, t_cambio = d, pygame.time.get_ticks()
         S.update(sel=0, scroll=0, abiertas=set(), seguir=False, n=0)
         sonar("ui_mover")
-
-    def ir_a(i):
-        if i != pag:
-            ir(1 if i > pag else -1)
-            nonlocal_set(i)
 
     def nonlocal_set(i):
         nonlocal pag
