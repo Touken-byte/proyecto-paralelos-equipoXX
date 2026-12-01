@@ -911,7 +911,7 @@ def seleccionar_nivel(pantalla, fuente):
 
 RECORDS_RUTA = "output/records.json"
 MODOS_ESP = [("record", "Modo récord", True,
-              "Mismo mapa y misma semilla siempre: consigue la mejor puntuación en un nivel."),
+              "Carrera completa: todos los niveles en orden, contra el cronómetro."),
              ("desafio", "Desafío", True,
               "Tanque de agua reducido y un máximo de rondas: hazlo con menos recursos.")]
 
@@ -928,6 +928,9 @@ def registrar_record(est, ev):
     """Modo récord: guarda la mejor puntuación por nivel (solo si la misión se cumple)."""
     import json
     est["record_msg"] = ""
+    if MODO_ESP["id"] == "record":
+        carrera_fin_nivel(est, ev)
+        return
     if MODO_ESP["id"] not in ("record", "desafio") or not str(ev.get("titulo", "")).startswith("MISION CUMPLIDA"):
         return
     r = cargar_records()
@@ -949,6 +952,83 @@ def registrar_record(est, ev):
             json.dump(r, f, ensure_ascii=False, indent=2)
     except Exception:
         pass
+
+CARRERAS_RUTA = "output/carreras.json"
+CARRERA = {"activa": False, "idx": 0, "tiempos": [], "acum_ms": 0, "t_ult": None, "ia": None}
+
+def carrera_on():
+    return MODO_ESP["id"] == "record" and CARRERA["activa"]
+
+def carrera_iniciar(ia):
+    CARRERA.update(activa=True, idx=0, tiempos=[], acum_ms=0, t_ult=None, ia=ia)
+
+def carrera_tick(est, ahora):
+    # Cronometro: solo suma con la partida corriendo. Cada cuadro aporta como maximo 100 ms,
+    # asi los dialogos y menus bloqueantes no inflan el tiempo.
+    if not carrera_on():
+        return
+    t0 = CARRERA["t_ult"]
+    CARRERA["t_ult"] = ahora
+    if t0 is None or est["tick"]["pausa"] or est.get("ver_eval") or est.get("evaluacion") is not None:
+        return
+    CARRERA["acum_ms"] += min(max(0, ahora - t0), 100)
+
+def fmt_tiempo(ms):
+    ms = int(ms)
+    return f"{ms // 60000:02d}:{ms // 1000 % 60:02d}.{ms % 1000 // 100}"
+
+def cargar_carreras():
+    import json
+    try:
+        with open(CARRERAS_RUTA, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict) and isinstance(d.get("carreras"), list):
+            return d
+    except Exception:
+        pass
+    return {"version": 1, "carreras": []}
+
+def carrera_fin_nivel(est, ev):
+    # Se llama una vez por nivel terminado. Pierdes: se descarta el intento. Ganas: se guarda el tiempo.
+    import json, time
+    est["record_msg"] = ""
+    cumplida = str(ev.get("titulo", "")).startswith("MISION CUMPLIDA") and not est.get("derrota")
+    ms = CARRERA["acum_ms"]
+    CARRERA["acum_ms"] = 0; CARRERA["t_ult"] = None
+    if not cumplida:
+        return
+    CARRERA["tiempos"].append(ms)
+    CARRERA["idx"] += 1
+    if CARRERA["idx"] < len(NIVELES):
+        return
+    total = sum(CARRERA["tiempos"])
+    d = cargar_carreras()
+    mejor = min((c.get("total_ms", 0) for c in d["carreras"]), default=None)
+    d["carreras"].append(dict(
+        fecha=time.strftime("%Y-%m-%d %H:%M"), total_ms=total, ia=CARRERA["ia"] or "dos",
+        niveles=[dict(id=nv["id"], nombre=nv["nombre"], zona=nv["zona"], ms=t)
+                 for nv, t in zip(NIVELES, CARRERA["tiempos"])]))
+    try:
+        os.makedirs(os.path.dirname(CARRERAS_RUTA) or ".", exist_ok=True)
+        with open(CARRERAS_RUTA, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+    if mejor is None or total < mejor:
+        est["record_msg"] = "Nuevo récord"
+    CARRERA["activa"] = False
+
+def carrera_hud(pantalla, vista_w):
+    if not carrera_on():
+        return
+    f = pygame.font.Font(None, 30)
+    t1 = f.render(f"Nivel {CARRERA['idx'] + 1}/{len(NIVELES)}   {fmt_tiempo(CARRERA['acum_ms'])}", True, (255, 230, 120))
+    t2 = f.render("Total " + fmt_tiempo(sum(CARRERA["tiempos"]) + CARRERA["acum_ms"]), True, (255, 255, 255))
+    r = pygame.Rect(0, 0, max(t1.get_width(), t2.get_width()) + 20, 56)
+    r.midtop = (vista_w // 2, 6)
+    marco_dorado(pantalla, r)
+    pantalla.blit(t1, (r.x + 10, r.y + 6))
+    pantalla.blit(t2, (r.x + 10, r.y + 30))
 
 def seleccionar_modo_especial(pantalla, fuente):
     """Devuelve el id del modo especial, None si vuelve, 'salir' si cierra."""
@@ -3293,13 +3373,15 @@ def menu_principal(pantalla, fuente):
                     if m == "salir":
                         return False
                     if m is not None:
-                        k = seleccionar_nivel(pantalla, fuente)
+                        k = 0 if me == "record" else seleccionar_nivel(pantalla, fuente)
                         if k == "salir":
                             return False
                         if k is not None:
                             NIVEL_SEL["i"] = k
                             MODO["ia"] = None if m == "dos" else m
                             MODO_ESP["id"] = me
+                            if me == "record":
+                                carrera_iniciar(MODO["ia"])
                             return True
             elif op == "Salón de Guardianes":
                 if salon(pantalla, fuente) == "salir":
@@ -4907,6 +4989,10 @@ def _siguiente_libre(i):
     return all(nv["id"] in hechos for nv in NIVELES if nv["zona"] == z - 1)
 
 def puede_siguiente(est):
+    if carrera_on():
+        _ev = est.get("evaluacion") or {}
+        return (not est.get("derrota") and str(_ev.get("titulo", "")).startswith("MISION CUMPLIDA")
+                and CARRERA["idx"] < len(NIVELES))
     # Se pasa de nivel con 2 estrellas o mas (y sin derrota). El corazon del incendio no tiene siguiente.
     ev = est.get("evaluacion") or {}
     return (not est.get("derrota") and ev.get("estrellas", 0) >= 2
@@ -5130,8 +5216,8 @@ def dibujar_panel_final(pantalla, est, fuente, fuente_p, dt=None):
         pantalla.blit(a, a.get_rect(center=(r.centerx, r.y + 20)))
         b = _fuente_fin(46).render(val, True, (255, 255, 255))
         pantalla.blit(b, b.get_rect(center=(r.centerx, r.y + 54)))
-    if MODO_ESP["id"] in ("record", "desafio"):
-        centrado(est.get("record_msg") or "Solo cuenta si cumples la misión.", _fuente_fin(24), (255, 220, 100), pn.y + 496)
+    if MODO_ESP["id"] in ("record", "desafio") and est.get("record_msg"):
+        centrado(est["record_msg"], _fuente_fin(24), (255, 220, 100), pn.y + 496)
 
     y_b = pn.bottom - 74
     est["fin_btns"] = dibujar_botones_fin(pantalla, est, _fuente_fin(28), pygame.Rect(pn.x + 60, y_b - 44, pn.w - 120, 0))
@@ -7094,6 +7180,7 @@ def main():
     est = {}
 
     def reiniciar():
+        CARRERA["acum_ms"] = 0; CARRERA["t_ult"] = None
         h = est.get("tick", {}).get("hilo")
         if h is not None and h.is_alive():
             h.join()
@@ -7458,6 +7545,7 @@ def main():
         elif _af == "menu":
             ir_al_menu()
         ahora = pygame.time.get_ticks()
+        carrera_tick(est, ahora)
         tk = est["tick"]
         if tk["res"] is None:
             if (not tk["pausa"] and not est["ver_eval"] and est["estado"].count(2) > 0
@@ -7727,6 +7815,7 @@ def main():
         col_n = {"inicial": (120, 255, 160), "avanzada": (255, 200, 80), "critica": (255, 80, 80)}[est["nivel"]]
         banner_emergencia(pantalla, est, fuente_p, vista_w, py)
         cuenta_grande(pantalla, est, vista_w)
+        carrera_hud(pantalla, vista_w)
         py += 50
         py = panel_resumen(pantalla, est, fuente_p, px, py)
         dibujar_minimapa(pantalla, est, n, px, py, vista_w, vista_h, (cam_x, cam_y), fuente_p)
