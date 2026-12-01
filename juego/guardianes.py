@@ -1502,7 +1502,8 @@ _CU_FAUNA_COL = {"fauna:tapir": (196, 140, 98), "fauna:jaguar": (245, 176, 40),
                  "fauna:taitetu": (176, 184, 170), "fauna:loro": (96, 214, 100)}
 _CU_BLOQ = (120, 132, 122)
 _CU_BTN, _CU_BTN_HI, _CU_BTN_LO, _CU_NEG = (39, 43, 41), (77, 84, 80), (17, 20, 19), (4, 6, 5)
-_CU_PANEL = (16, 40, 32)
+_CU_PANEL = (15, 17, 16)
+_CU_PANEL_LO = (43, 48, 45)
 _CU_MAD, _CU_MAD_C, _CU_MAD_O = (128, 82, 38), (172, 116, 56), (58, 34, 14)
 
 
@@ -1627,6 +1628,23 @@ def _cu_boton_px(s, r, base, hi, lo, borde, e=3):
     s.fill(lo, (r.x + e, r.bottom - 4, r.w - 2 * e, 4))
 
 
+def _cu_fondo_panel(ancho, alto):
+    """Fondo negro del panel con textura de puntos en damero (cacheado)."""
+    clave = ("cu_fpan", ancho, alto)
+    s = _SPRITES.get(clave)
+    if s is None:
+        s = pygame.Surface((ancho, alto))
+        s.fill(_CU_PANEL)
+        claro = _cu_mez(_CU_PANEL, (255, 255, 255), .06)
+        for y in range(0, alto, 4):
+            for x in range((y // 4 % 2) * 4, ancho, 8):
+                s.fill(claro, (x, y, 4, 4))
+        s.fill(_cu_mez(_CU_PANEL, (0, 0, 0), .5), (0, 0, ancho, 4))
+        s.fill(_CU_PANEL_LO, (0, alto - 4, ancho, 4))
+        _SPRITES[clave] = s
+    return s
+
+
 def _cu_lineas_pest(nombre, i):
     if i == 0 and " " in nombre:
         a, b = nombre.split(" ", 1)
@@ -1717,10 +1735,11 @@ def cuaderno(pantalla, fuente):
         pantalla.blit(f_ban.render("CUADERNO DE GUARDIANES", True, (90, 40, 6)), _tp.move(2, 2))
         pantalla.blit(_tb, _tp)
         # marco del panel (color de la ficha)
-        pygame.draw.rect(pantalla, acc_o, panel.inflate(6, 6), border_radius=8)
-        pygame.draw.rect(pantalla, acc, panel, border_radius=8)
-        pygame.draw.rect(pantalla, _CU_PANEL, panel.inflate(-10, -10), border_radius=5)
-        pygame.draw.rect(pantalla, acc_o, panel.inflate(-10, -10), 2, border_radius=5)
+        _cu_escalon(pantalla, panel.inflate(6, 6), acc_o, 4)
+        _cu_escalon(pantalla, panel, acc, 4)
+        _cu_escalon(pantalla, panel.inflate(-6, -6), _CU_NEG, 3)
+        _ip = panel.inflate(-12, -12)
+        pantalla.blit(_cu_fondo_panel(_ip.w, _ip.h), _ip)
         for _rx, _ry in ((panel.x + 5, panel.y + 5), (panel.right - 6, panel.y + 5),
                          (panel.x + 5, panel.bottom - 6), (panel.right - 6, panel.bottom - 6)):
             _cu_remache(pantalla, _rx, _ry, acc_c)
