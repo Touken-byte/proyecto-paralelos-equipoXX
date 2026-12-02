@@ -165,7 +165,7 @@ Contenido:
 - Los animales no mueren: huyen o quedan pendientes de rescate.
 - Bombero: mochila de agua (tanque de 6 cargas, se recarga junto al río), cortafuegos,
   manguera (G, tanque propio de 8 cargas), torre (T), protección térmica (H).
-- Veterinaria: rastreo (X), rescate (E), señal de auxilio (Q), conocimiento silvestre (K).
+- Veterinaria: rescate (E), apoyo al bombero (F), rastreo (X), señal de auxilio (Q), conocimiento silvestre (K).
 - EcoMonedas, tienda y skins, estrellas, Salón de Guardianes y modos especiales
   (Supervivencia, Desafío, El corazón del incendio, Modo récord).
 - El Vigía (V): predicción Monte Carlo con mapa de riesgo. Centro de Análisis: compara
