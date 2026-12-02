@@ -1895,6 +1895,14 @@ def _cu_lineas_pest(nombre, i):
     return [nombre]
 
 
+def _cu_acento_uni(clave, abierta, sec):
+    """Color de acento unificado: dorado de UI. Solo la fauna conserva el color de su animal."""
+    a = _cu_acento(clave, abierta, sec)
+    if not abierta or str(clave).startswith("fauna:"):
+        return a
+    return UI["oro"]
+
+
 def cuaderno(pantalla, fuente, desde_menu=False):
     """Cuaderno de Guardianes. Modal: izq/der cambia seccion, arriba/abajo la ficha.
     Esc, N o Retroceso cierran. En partida el llamador pone la pausa.
@@ -1966,7 +1974,7 @@ def cuaderno(pantalla, fuente, desde_menu=False):
         _ab = _cl in CUAD["abiertas"]
         if _ab:
             CUAD["nuevas"].discard(_cl)
-        acc = _cu_acento(_cl, _ab, sec)
+        acc = _cu_acento_uni(_cl, _ab, sec)
         acc_o = _cu_mez(acc, (0, 0, 0), .55)
         acc_c = _cu_mez(acc, (255, 255, 255), .45)
         pantalla.blit(fondo, (0, 0))
@@ -1999,9 +2007,9 @@ def cuaderno(pantalla, fuente, desde_menu=False):
                 pygame.draw.rect(pantalla, acc, (r.x + 3, panel.y - 2, r.w - 6, 14))
                 col_tx = _cu_texto_sobre(acc)
             else:
-                _cu_boton_px(pantalla, r, _CU_BTN, _CU_BTN_HI, _CU_BTN_LO, _cu_mez(col_s, (0, 0, 0), .45))
+                _cu_boton_px(pantalla, r, _CU_BTN, _CU_BTN_HI, _CU_BTN_LO, _CU_NEG)
                 col_tx = (225, 238, 225)
-            _ic = _cu_icono(_CU_ICONOS[i % len(_CU_ICONOS)], _cu_mez(acc, (255, 255, 255), .6) if (act and i == 0) else col_s, 2)
+            _ic = _cu_icono(_CU_ICONOS[i % len(_CU_ICONOS)], _cu_mez(acc, (255, 255, 255), .6) if (act and i == 0) else UI["oro_hi"], 2)
             _cy = r.y + (r.h - 2) // 2 + (3 if act else 0)
             pantalla.blit(_ic, (r.x + 10, _cy - 16))
             _ls = _cu_lineas_pest(nom, i)
@@ -2017,7 +2025,7 @@ def cuaderno(pantalla, fuente, desde_menu=False):
             fila_rects.append(r)
             _ci = CUAD_CLAVES[sec][i]
             _abi = _ci in CUAD["abiertas"]
-            _ai = _cu_acento(_ci, _abi, sec)
+            _ai = _cu_acento_uni(_ci, _abi, sec)
             sel = i == ent
             if sel:
                 _cu_boton_px(pantalla, r, _ai, _cu_mez(_ai, (255, 255, 255), .45),
