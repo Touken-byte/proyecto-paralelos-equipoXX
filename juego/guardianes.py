@@ -1991,26 +1991,22 @@ def cuaderno(pantalla, fuente, desde_menu=False):
         _cu_escalon(pantalla, panel.inflate(-6, -6), _CU_NEG, 3)
         _ip = panel.inflate(-12, -12)
         pantalla.blit(_cu_fondo_panel(_ip.w, _ip.h), _ip)
-        for _rx, _ry in ((panel.x + 5, panel.y + 5), (panel.right - 6, panel.y + 5),
-                         (panel.x + 5, panel.bottom - 6), (panel.right - 6, panel.bottom - 6)):
-            _cu_remache(pantalla, _rx, _ry, acc_c)
         # pestanas
         pest_rects.clear()
         x = x0
         for i, (nom, _) in enumerate(CUADERNO):
             act = i == sec
             col_s = _CU_SEC_COL[i % len(_CU_SEC_COL)]
-            r = pygame.Rect(x, tab_y - (6 if act else 0), _anch[i], tab_h + (8 if act else 2))
+            r = pygame.Rect(x, tab_y, _anch[i], tab_h + 2)
             pest_rects.append(r)
             if act:
                 _cu_boton_px(pantalla, r, acc, acc_c, _cu_mez(acc, (0, 0, 0), .35), acc_o)
-                pygame.draw.rect(pantalla, acc, (r.x + 3, panel.y - 2, r.w - 6, 14))
                 col_tx = _cu_texto_sobre(acc)
             else:
                 _cu_boton_px(pantalla, r, _CU_BTN, _CU_BTN_HI, _CU_BTN_LO, _CU_NEG)
                 col_tx = (225, 238, 225)
             _ic = _cu_icono(_CU_ICONOS[i % len(_CU_ICONOS)], _cu_mez(acc, (255, 255, 255), .6) if (act and i == 0) else UI["oro_hi"], 2)
-            _cy = r.y + (r.h - 2) // 2 + (3 if act else 0)
+            _cy = r.y + (r.h - 2) // 2
             pantalla.blit(_ic, (r.x + 10, _cy - 16))
             _ls = _cu_lineas_pest(nom, i)
             _th = len(_ls) * f_pest.get_height()
@@ -2084,9 +2080,6 @@ def cuaderno(pantalla, fuente, desde_menu=False):
             pygame.draw.rect(pantalla, acc, _fr.inflate(14, 14), border_radius=3)
             pantalla.blit(_img, _fr)
             pygame.draw.rect(pantalla, acc_o, _fr.inflate(2, 2), 1)
-            for _rx, _ry in (_fr.inflate(14, 14).topleft, _fr.inflate(14, 14).topright,
-                             _fr.inflate(14, 14).bottomleft, _fr.inflate(14, 14).bottomright):
-                _cu_remache(pantalla, _rx, _ry, acc_c)
             _ibot = _fr.bottom + 16
         # texto de la ficha (a un lado de la imagen y luego a todo el ancho)
         pantalla.set_clip(pygame.Rect(det.x, yy - 4, det.w, max(0, pie_y - yy - 2)))
@@ -2331,13 +2324,28 @@ def _grafica_barras(pantalla, rect, titulo, series, tope, fnt, fnt_p):
         pantalla.blit(num, (gx + int(i * slot + slot / 2) - num.get_width() // 2, gy + gh + 6))
 
 
+def _ui_barra_k(pantalla, w, h, items):
+    """Barra de madera inferior con teclas de texto: [("Flechas", "Cambiar"), ("Esc", "Volver")]."""
+    f = _fpx_menu(16)
+    tot = sum(f.size(k)[0] + 22 + f.size(l)[0] + 26 for k, l in items)
+    barra = pygame.Rect(0, h - 58, max(300, tot + 36), 44)
+    barra.centerx = w // 2
+    pantalla.blit(_cu_madera(barra.w, barra.h), barra)
+    x = barra.x + 16
+    for k, l in items:
+        x = _ui_keycap(pantalla, x, barra.centery, k, f)
+        t = f.render(l, False, (255, 240, 205))
+        pantalla.blit(t, (x + 4, barra.centery - t.get_height() // 2))
+        x += 4 + t.get_width() + 22
+
+
 def centro_analisis(pantalla, fuente):
     # Centro de Analisis y Prediccion: devuelve None al volver, o 'salir' si se cierra la ventana.
     # Paginas: 0 parametros y calculo del Vigia, 1 ultimas partidas, 2 paralelismo y tecnologias.
     w, h = pantalla.get_size()
     f_tit = pygame.font.Font(None, 46)
     f_n = pygame.font.Font(None, 26)
-    f_p = pygame.font.Font(None, 22)
+    f_p = pygame.font.Font(None, 24)
     fondo = fondo_marca(w, h)
     idx = [p[2] for p in CENTRO_PARAMS]
     sel, msg, res, pag, cmp_res = 0, "", None, 0, None
@@ -2500,8 +2508,7 @@ def centro_analisis(pantalla, fuente):
             n, esc = res["n"], res["esc"]
             lado = n * esc
             xs = (w - (2 * lado + 30)) // 2
-            t = f_tit.render("Resultados del Vigía", True, (255, 170, 60))
-            pantalla.blit(t, t.get_rect(center=(w // 2, 36)))
+            _ui_placa(pantalla, "Resultados del Vigía", w // 2, 40)
             for k, (clave, nom) in enumerate((("sin", "Sin cortafuegos"), ("con", "Con cortafuegos"))):
                 x = xs + k * (lado + 30)
                 lb = f_n.render(nom, True, BLANCO)
@@ -2545,13 +2552,14 @@ def centro_analisis(pantalla, fuente):
             ay = f_p.render("Enter, Esc o clic: volver a los parámetros", True, (190, 190, 190))
             pantalla.blit(ay, ay.get_rect(center=(w // 2, h - 30)))
         elif pag == 0:
-            t = f_tit.render("Centro de Análisis y Predicción", True, (255, 170, 60))
-            pantalla.blit(t, t.get_rect(center=(w // 2, 46)))
+            _ui_placa(pantalla, "Centro de Análisis y Predicción", w // 2, 40)
             sub = f_p.render("Laboratorio del Vigía: Monte Carlo sin y con cortafuegos", True, (200, 200, 200))
             pantalla.blit(sub, sub.get_rect(center=(w // 2, 78)))
             for k, (nom, vals, _, fmt) in enumerate(CENTRO_PARAMS):
                 r = filas[k]
-                pygame.draw.rect(pantalla, (255, 87, 34) if k == sel else (50, 60, 52), r, border_radius=6)
+                _c = ((UI["brasa"], UI["brasa_hi"], UI["brasa_lo"], (58, 24, 8)) if k == sel
+                      else (UI["bosque"], UI["bosque_hi"], UI["bosque_lo"], UI["negro"]))
+                _cu_boton_px(pantalla, r, *_c)
                 pantalla.blit(f_n.render(nom, True, BLANCO), (r.x + 12, r.y + 8))
                 flecha(btn_izq[k], -1)
                 flecha(btn_der[k], 1)
@@ -2566,13 +2574,11 @@ def centro_analisis(pantalla, fuente):
             boton(btn_hist, "Últimas partidas")
             boton(btn_paral, "Paralelismo")
             av = f_p.render("Resultados experimentales y educativos, no son predicciones oficiales.", True, (255, 220, 100))
-            pantalla.blit(av, av.get_rect(center=(w // 2, h - 54)))
-            ay = f_p.render("Flechas o clic: cambiar  |  Enter: calcular  |  Tab: otras páginas  |  Esc: volver", True, (190, 190, 190))
-            pantalla.blit(ay, ay.get_rect(center=(w // 2, h - 30)))
+            pantalla.blit(av, av.get_rect(center=(w // 2, h - 84)))
+            _ui_barra_k(pantalla, w, h, [("Flechas", "Cambiar"), ("Enter", "Calcular"), ("Tab", "Páginas"), ("Esc", "Volver")])
         elif pag == 1:
             hist = cargar_historial()[-10:]
-            t = f_tit.render("Últimas partidas", True, (255, 170, 60))
-            pantalla.blit(t, t.get_rect(center=(w // 2, 40)))
+            _ui_placa(pantalla, "Últimas partidas", w // 2, 40)
             if not hist:
                 m = f_n.render("Aún no hay partidas registradas. Juega una y vuelve aquí.", True, GRIS)
                 pantalla.blit(m, m.get_rect(center=(w // 2, h // 2 - 30)))
@@ -2605,11 +2611,9 @@ def centro_analisis(pantalla, fuente):
                                 f"{u.get('estrellas', 0)} estrellas, ronda {u.get('ronda', 0)}", True, (255, 220, 100))
                 pantalla.blit(lu, lu.get_rect(center=(w // 2, r1.bottom + 40)))
             boton(btn_volver, "Parámetros")
-            ay = f_p.render("Tab: paralelismo  |  Esc o clic: volver a los parámetros", True, (190, 190, 190))
-            pantalla.blit(ay, ay.get_rect(center=(w // 2, h - 30)))
+            _ui_barra_k(pantalla, w, h, [("Tab", "Paralelismo"), ("Esc", "Volver")])
         else:
-            t = f_tit.render("Paralelismo y tecnologías", True, (255, 170, 60))
-            pantalla.blit(t, t.get_rect(center=(w // 2, 40)))
+            _ui_placa(pantalla, "Paralelismo y tecnologías", w // 2, 40)
             y = 76
             pantalla.blit(f_n.render("Cómo se calcula", True, (255, 220, 100)), (xl, y))
             y += 30
@@ -2658,8 +2662,7 @@ def centro_analisis(pantalla, fuente):
                 pantalla.blit(f_p.render(ln, True, GRIS), (xl + 8, y))
                 y += 22
             boton(btn_volver, "Parámetros")
-            ay = f_p.render("Enter o clic: comparar  |  Tab: parámetros  |  Esc: volver", True, (190, 190, 190))
-            pantalla.blit(ay, ay.get_rect(center=(w // 2, h - 30)))
+            _ui_barra_k(pantalla, w, h, [("Enter", "Comparar"), ("Tab", "Parámetros"), ("Esc", "Volver")])
         pygame.display.flip()
         reloj.tick(30)
 
@@ -3233,6 +3236,8 @@ _PX_CACHE = {}
 _PX_FUENTES = {}
 
 def _fpx_menu(tam):
+    if tam <= 17:
+        tam += 2   # letras pequenas un poco mas grandes
     f = _PX_FUENTES.get(tam)
     if f is None:
         try:
@@ -3502,6 +3507,20 @@ def _ui_flecha(pantalla, r, sentido, hover=False):
         pantalla.fill((255, 240, 200), (x, cy - hh // 2, 3, hh))
 
 
+import math
+
+
+def _ui_cuerpo_boton(pantalla, r, base, hi, lo, bor):
+    """Cuerpo del boton con la misma estructura del menu principal (borde en escalon, bisel de 3 px)."""
+    x, y, w, h = r
+    _escalon_px(pantalla, x, y, w, h, bor, 2)
+    _escalon_px(pantalla, x + 3, y + 3, w - 6, h - 6, base, 1)
+    pantalla.fill(hi, (x + 6, y + 3, w - 12, 3))
+    pantalla.fill(hi, (x + 3, y + 6, 3, h - 12))
+    pantalla.fill(lo, (x + 6, y + h - 6, w - 12, 3))
+    pantalla.fill(lo, (x + w - 6, y + 6, 3, h - 12))
+
+
 def _ui_boton(pantalla, r, texto, sel=False, pres=False, icono=None, sub=None, sub_col=None,
               bloq=False, principal=False, llamas=None):
     """Boton pixel art comun. Seleccionado: brasa con aro dorado y sube 2 px. Presionado: se hunde 3 px."""
@@ -3520,9 +3539,16 @@ def _ui_boton(pantalla, r, texto, sel=False, pres=False, icono=None, sub=None, s
         base, hi, lo, bor, ct, cs = (190, 90, 35), (235, 140, 60), (120, 50, 18), (58, 24, 8), (255, 250, 235), (255, 225, 190)
     else:
         base, hi, lo, bor, ct, cs = UI["bosque"], UI["bosque_hi"], UI["bosque_lo"], UI["negro"], UI["texto"], UI["ceniza"]
+    _t = pygame.time.get_ticks()
     if sel and not bloq:
-        _cu_escalon(pantalla, rr.inflate(12, 12), UI["oro"], 4)
-    _cu_boton_px(pantalla, rr, base, hi, lo, bor)
+        _p = 0.5 + 0.5 * math.sin(_t / 260.0)
+        _cu_escalon(pantalla, rr.inflate(12, 12), _cu_mez(UI["oro"], UI["oro_hi"], _p), 4)
+    _ui_cuerpo_boton(pantalla, rr, base, hi, lo, bor)
+    if sel and not bloq:
+        _clip = pantalla.get_clip()
+        pantalla.set_clip(rr.inflate(-8, -8))
+        pantalla.fill(hi, ((rr.x + (_t // 12) % (rr.w + 60) - 30), rr.y + 6, 10, rr.h - 12))
+        pantalla.set_clip(_clip)
     b = 3 if rr.h >= 56 else 2
     x = rr.x + 14
     ic = None
