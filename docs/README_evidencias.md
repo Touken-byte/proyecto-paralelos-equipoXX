@@ -130,3 +130,24 @@ La máquina de origen está por confirmar.
 | E59 | E59_menu_principal_pixel_bosque.png | Menú principal con fondo pixel art, luna, botones con iconos y barra de música | Por confirmar |
 | E60 | E60_modo_juego_pixel.png | Selector Elige el modo de juego (dos jugadores o solitario) sobre el fondo pixel art | Por confirmar |
 | E75 | E75_juego_habilidades_pc2.png | Interfaz nueva del juego: panel de habilidades del bombero (teclas D, I, G, H, T) y de la veterinaria (E, F, X, Q, K), minimapa y estado del Vigía "(sin calcular)" al inicio de la ronda; no es una medición de rendimiento (Fig. 3 del informe) | PC2 |
+
+## Evidencias E76 a E89 (juego actual, laptop, 01/12/2026)
+
+Capturas de la versión final del juego (HUD sin botiquín, con manguera y torre). No son mediciones oficiales de rendimiento.
+
+| Código | Archivo | Contenido |
+|--------|---------|-----------|
+| E76 | E76_menu_principal_actual.png | Menú principal con las 8 opciones |
+| E77 | E77_modos_especiales.png | Modo récord y Desafío |
+| E78 | E78_partida_fuego_hud_actual.png | Partida con fuego extendido, HUD de iconos y minimapa |
+| E79 | E79_vigia_mapa_riesgo_actual.png | Mapa de riesgo del Vigía (32 simulaciones, 3 procesos × 2 hilos) |
+| E80 | E80_centro_analisis_parametros.png | Centro de Análisis: parámetros (viento, humedad, simulaciones, barrera) |
+| E81 | E81_centro_paralelismo_tecnologias.png | Pantalla "Paralelismo y tecnologías": comparación 1×1 contra 3×2 con checksum idéntico |
+| E82 | E82_evaluacion_mision_actual.png | Evaluación de la misión (Yacuiba II) |
+| E83 | E83_imagen_resultados_actual.png | Imagen de resultados exportada |
+| E84 | E84_desafio_resultado_tiempo.png | Fin del Desafío: bombero contra veterinaria |
+| E85 | E85_desafio_partida.png | Desafío en curso |
+| E86 | E86_salon_guardianes.png | Salón de Guardianes |
+| E87 | E87_cuaderno_fauna_actual.png | Cuaderno: ficha del Jaguar con ilustración y fuentes |
+| E88 | E88_habilidad_manguera.png | Manguera de presión (G) en uso |
+| E89 | E89_habilidad_torre_vigilancia.png | Torre de vigilancia (T) con su radio de detección |
