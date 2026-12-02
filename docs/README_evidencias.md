@@ -151,3 +151,5 @@ Capturas de la versión final del juego (HUD sin botiquín, con manguera y torre
 | E87 | E87_cuaderno_fauna_actual.png | Cuaderno: ficha del Jaguar con ilustración y fuentes |
 | E88 | E88_habilidad_manguera.png | Manguera de presión (G) en uso |
 | E89 | E89_habilidad_torre_vigilancia.png | Torre de vigilancia (T) con su radio de detección |
+| E90 | E90_centro_comparacion_cortafuegos.png | Resultados del Vigía sin y con barrera: 12,2 % → 10,1 % de riesgo alto (1126 → 927 celdas), mapa 96×96, 16 simulaciones, 50 pasos, viento 0° fuerza 0,6. Demostración en laptop, no oficial |
+| E91 | E91_cuaderno_atlas_incendios.png | Cuaderno de Guardianes: Atlas de incendios, ficha "El Vigía" |
