@@ -1,0 +1,47 @@
+{
+  "yacuiba": {
+    "puntos": 4525,
+    "estrellas": 3,
+    "ronda": 16
+  },
+  "yacuiba2": {
+    "puntos": 3200,
+    "estrellas": 2,
+    "ronda": 22
+  },
+  "yacuiba3": {
+    "puntos": 5395,
+    "estrellas": 3,
+    "ronda": 23
+  },
+  "aguarague": {
+    "puntos": 3600,
+    "estrellas": 2,
+    "ronda": 25
+  },
+  "aguarague2": {
+    "puntos": 2050,
+    "estrellas": 1,
+    "ronda": 31
+  },
+  "tarija": {
+    "puntos": 2650,
+    "estrellas": 1,
+    "ronda": 34
+  },
+  "desafio:yacuiba": {
+    "puntos": 3900,
+    "estrellas": 2,
+    "ronda": 28
+  },
+  "desafio:yacuiba3": {
+    "puntos": 4750,
+    "estrellas": 3,
+    "ronda": 30
+  },
+  "desafio:aguarague": {
+    "puntos": 2800,
+    "estrellas": 1,
+    "ronda": 38
+  }
+}

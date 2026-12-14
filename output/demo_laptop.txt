@@ -1,0 +1,58 @@
+##### 1. CLUSTER #####
+ Container worker2 Running 
+ Container master Running 
+ Container worker1 Running 
+NAMES     STATUS
+worker2   Up 48 minutes
+worker1   Up 48 minutes
+master    Up 48 minutes
+
+##### 2. CONECTIVIDAD #####
+PING worker1 (172.23.0.4) 56(84) bytes of data.
+64 bytes from worker1.infrastructure_clusternet (172.23.0.4): icmp_seq=1 ttl=64 time=0.046 ms
+PING worker2 (172.23.0.3) 56(84) bytes of data.
+64 bytes from worker2.infrastructure_clusternet (172.23.0.3): icmp_seq=1 ttl=64 time=0.046 ms
+worker1
+worker2
+Hola desde el proceso 0 de 3 en el nodo master
+Hola desde el proceso 1 de 3 en el nodo worker1
+Hola desde el proceso 2 de 3 en el nodo worker2
+
+##### 3. COMPILACION Y DATOS #####
+In file included from /usr/lib/x86_64-linux-gnu/openmpi/include/openmpi/ompi/mpi/cxx/mpicxx.h:277,
+                 from /usr/lib/x86_64-linux-gnu/openmpi/include/mpi.h:2887,
+                 from src/parallel/fire_mpi.cpp:7:
+/usr/lib/x86_64-linux-gnu/openmpi/include/openmpi/ompi/mpi/cxx/op_inln.h: In member function 'virtual void MPI::Op::Init(void (*)(const void*, void*, int, const MPI::Datatype&), bool)':
+/usr/lib/x86_64-linux-gnu/openmpi/include/openmpi/ompi/mpi/cxx/op_inln.h:121:25: warning: cast between incompatible function types from 'void (*)(void*, void*, int*, ompi_datatype_t**, void (*)(void*, void*, int*, ompi_datatype_t**))' to 'void (*)(void*, void*, int*, ompi_datatype_t**)' [-Wcast-function-type]
+  121 |     (void)MPI_Op_create((MPI_User_function*) ompi_mpi_cxx_op_intercept,
+      |                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/lib/x86_64-linux-gnu/openmpi/include/openmpi/ompi/mpi/cxx/op_inln.h:123:38: warning: cast between incompatible function types from 'void (*)(const void*, void*, int, const MPI::Datatype&)' to 'void (*)(void*, void*, int*, ompi_datatype_t**)' [-Wcast-function-type]
+  123 |     ompi_op_set_cxx_callback(mpi_op, (MPI_User_function*) func);
+      |                                      ^~~~~~~~~~~~~~~~~~~~~~~~~
+Compilacion OK
+
+##### 4. SECUENCIAL (T_1) + HUELLA DE MEMORIA #####
+Malla        : 1024 x 1024 (1048576 celdas)
+Pasos        : 100
+Checksum     : 3f8e7210282b0406
+Tiempo T_1   : 1.8065 s
+	Maximum resident set size (kbytes): 9656
+
+##### 5. OPENMP 1,2,4,8 HILOS Y VERIFICACION #####
+hilos=1  tiempo=1.777318s  CHECKSUM IGUAL
+hilos=2  tiempo=0.897888s  CHECKSUM IGUAL
+hilos=4  tiempo=0.873080s  CHECKSUM IGUAL
+hilos=8  tiempo=0.911196s  CHECKSUM IGUAL
+
+##### 6. MPI (3 procesos, un nodo cada uno) #####
+Procesos     : 3
+Checksum     : 3f8e7210282b0406
+Tiempo T_p   : 1.1954 s
+
+##### 7. RECURSOS #####
+NAME      CPU %     MEM USAGE / LIMIT
+master    0.00%     36.5MiB / 3.695GiB
+worker1   0.00%     3.484MiB / 3.695GiB
+worker2   0.00%     5.941MiB / 3.695GiB
+
+DEMO COMPLETADA (checksum de referencia: 3f8e7210282b0406)

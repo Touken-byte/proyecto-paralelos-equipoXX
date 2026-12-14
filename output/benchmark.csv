@@ -1,0 +1,9 @@
+modo,n,pasos,hilos,rep,tiempo_s,checksum
+seq,512,100,1,1,0.444938,c5dad814f7cbeaff
+seq,512,100,1,2,0.451876,c5dad814f7cbeaff
+omp,512,100,1,1,0.442393,c5dad814f7cbeaff
+omp,512,100,1,2,0.443269,c5dad814f7cbeaff
+omp,512,100,2,1,0.224040,c5dad814f7cbeaff
+omp,512,100,2,2,0.223508,c5dad814f7cbeaff
+omp,512,100,4,1,0.231403,c5dad814f7cbeaff
+omp,512,100,4,2,0.216209,c5dad814f7cbeaff

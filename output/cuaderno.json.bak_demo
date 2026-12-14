@@ -1,0 +1,29 @@
+{
+  "abiertas": [
+    "atlas:emergencia",
+    "atlas:motor",
+    "atlas:propagacion",
+    "atlas:vigia",
+    "fauna:jaguar",
+    "fauna:loro",
+    "fauna:taitetu",
+    "fauna:tapir",
+    "guia:causas",
+    "guia:cortafuegos",
+    "guia:foco",
+    "manual:apoyo",
+    "manual:cortafuego",
+    "manual:ia",
+    "manual:manguera",
+    "manual:mochila",
+    "manual:rastreo",
+    "manual:rescate",
+    "manual:senal",
+    "primeros:animal",
+    "primeros:despues",
+    "primeros:evacuar",
+    "primeros:fuentes",
+    "primeros:humo",
+    "primeros:reportar"
+  ]
+}

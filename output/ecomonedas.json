@@ -1,0 +1,11 @@
+{
+  "saldo": 600,
+  "comprados": [
+    "vet:3",
+    "bombero:3"
+  ],
+  "equipado": {
+    "vet": 3,
+    "bombero": 3
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "duelos": [
+    {
+      "fecha": "2026-12-01 15:25",
+      "minutos": 3,
+      "bombero": 55,
+      "veterinaria": 280,
+      "ganador": "veterinaria",
+      "ruleta": false,
+      "ia": "bombero"
+    },
+    {
+      "fecha": "2026-12-01 21:18",
+      "minutos": 3,
+      "bombero": 164,
+      "veterinaria": 260,
+      "ganador": "veterinaria",
+      "ruleta": false,
+      "ia": "bombero"
+    }
+  ]
+}
